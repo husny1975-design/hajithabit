@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>wobkot - Haji Thabit</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
+
       html,
       body {
         height: 100%;
@@ -94,14 +98,40 @@
         }
       }
 
-      /* Hide raw console output visually while keeping it functional for main.js */
-      #console {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        opacity: 0;
-        pointer-events: none;
+      /* Visible console log box */
+      .log-box {
+        width: min(520px, 90vw);
+        margin-top: 20px;
+        background: rgba(8, 13, 24, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        border-radius: 12px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+        text-align: left;
         overflow: hidden;
+      }
+
+      .log-header {
+        padding: 7px 12px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #94a3b8;
+        background: rgba(15, 23, 42, 0.95);
+        border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+      }
+
+      #console {
+        margin: 0;
+        padding: 12px;
+        height: 130px;
+        overflow-y: auto;
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 0.85rem;
+        line-height: 1.45;
+        color: #7dd3fc;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
     </style>
     <script src="src/main.js" defer></script>
@@ -115,18 +145,22 @@
         <div class="spinner"></div>
         <span id="status-text">Jailbreaking...</span>
       </div>
-    </div>
 
-    <!-- Hidden log target so src/main.js runs without errors -->
-    <pre id="console"></pre>
+      <div class="log-box">
+        <div class="log-header">Console Log</div>
+        <pre id="console"></pre>
+      </div>
+    </div>
 
     <script>
       const consoleEl = document.getElementById('console');
       const statusBox = document.getElementById('status-box');
       const statusText = document.getElementById('status-text');
 
-      // Watch hidden console text for completion keywords from main.js
+      // Watch console text for completion keywords from main.js and auto-scroll
       const observer = new MutationObserver(() => {
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+
         const log = (consoleEl.textContent || '').toLowerCase();
 
         if (
