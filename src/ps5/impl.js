@@ -78,44 +78,42 @@ function patch_proc(p, kp) {
 }
 
 async function post_jailbreak() {
-  const payload_names = [
-    'kexp.bin',
-    'elfldr.elf',
-    'kstuff.elf',
-    'pldmgr.elf',
-    'shadowmountplus.elf',
-    'web-file-mgr.elf',
-  ];
 
-  const payloads = {};
+const kexp_u8 = await load_file('src/ps5/kexp.bin');
 
-  for (const name of payload_names) {
-    const key = name.replace(/[^a-zA-Z0-9]/g, '_');
-    const u8 = await load_file(`src/ps5/${name}`);
-    const addr = u8.buffer.data();
-    const size = u8.length;
-    const page_size = size.alignUp(PAGE_SIZE);
+const elfldr_u8 = await load_file('src/ps5/elfldr.elf');
 
-    payloads[key] = { u8, addr, size, page_size };
+const kexp_addr = kexp_u8.buffer.data();
 
-    logger.debug(`${key}_addr: ${addr}`);
-    logger.debug(`${key}_size: ${size.hex()}`);
-    logger.debug(`${key}_page_size: ${page_size.hex()}`);
-  }
+const kexp_page_size = kexp_u8.length.alignUp(PAGE_SIZE);
 
-  const kexp_page_size = payloads.kexp_bin.page_size;
+logger.debug(`kexp_addr: ${kexp_addr}`);
 
-  const exec_fd = fn.jitshm_create.invoke(0, kexp_page_size, 7);
-  logger.debug(`exec_fd: ${exec_fd}`);
+logger.debug(`kexp_page_size: ${kexp_page_size.hex()}`);
 
-  const map_addr = fn.mmap.invoke(0, kexp_page_size, 7, 0, exec_fd, 0);
-  logger.debug(`map_addr: ${map_addr}`);
+const elfldr_addr = elfldr_u8.buffer.data();
 
-  if (map_addr.eq(-1)) {
-    throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(false)}`);
-  }
+const elfldr_size = elfldr_u8.length;
 
-  return payloads;
+logger.debug(`elfldr_addr: ${elfldr_addr}`);
+
+logger.debug(`elfldr_size: ${elfldr_size.hex()}`);
+
+
+const exec_fd = fn.jitshm_create.invoke(0, kexp_page_size, 7);
+
+logger.debug(`exec_fd: ${exec_fd}`);
+
+
+const map_addr = fn.mmap.invoke(0, kexp_page_size, 7, 0, exec_fd, 0);
+
+logger.debug(`map_addr: ${map_addr}`);
+
+
+if (map_addr.eq(-1)) {
+
+throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(false)}`);
+
 }
   mem.copy(map_addr, kexp_addr, kexp_u8.length);
 
