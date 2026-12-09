@@ -80,6 +80,10 @@ function patch_proc(p, kp) {
 async function post_jailbreak() {
   const kexp_u8 = await load_file('src/ps5/kexp.bin');
   const elfldr_u8 = await load_file('src/ps5/elfldr.elf');
+  const kstuff_u8 = await load_file('src/ps5/kstuff.elf');
+  const pldmgr_u8 = await load_file('src/ps5/pldmgr.elf');
+  const shadowmountplus_u8 = await load_file('src/ps5/shadowmountplus.elf');
+  const web_file_mgr_u8 = await load_file('src/ps5/web-file-mgr.elf');
 
   const kexp_addr = kexp_u8.buffer.data();
   const kexp_page_size = kexp_u8.length.alignUp(PAGE_SIZE);
@@ -93,6 +97,30 @@ async function post_jailbreak() {
   logger.debug(`elfldr_addr: ${elfldr_addr}`);
   logger.debug(`elfldr_size: ${elfldr_size.hex()}`);
 
+  const kstuff_addr = kstuff_u8.buffer.data();
+  const kstuff_size = kstuff_u8.length;
+
+  logger.debug(`kstuff_addr: ${kstuff_addr}`);
+  logger.debug(`kstuff_size: ${kstuff_size.hex()}`);
+
+  const pldmgr_addr = pldmgr_u8.buffer.data();
+  const pldmgr_size = pldmgr_u8.length;
+
+  logger.debug(`pldmgr_addr: ${pldmgr_addr}`);
+  logger.debug(`pldmgr_size: ${pldmgr_size.hex()}`);
+
+  const shadowmountplus_addr = shadowmountplus_u8.buffer.data();
+  const shadowmountplus_size = shadowmountplus_u8.length;
+
+  logger.debug(`shadowmountplus_addr: ${shadowmountplus_addr}`);
+  logger.debug(`shadowmountplus_size: ${shadowmountplus_size.hex()}`);
+
+  const web_file_mgr_addr = web_file_mgr_u8.buffer.data();
+  const web_file_mgr_size = web_file_mgr_u8.length;
+
+  logger.debug(`web_file_mgr_addr: ${web_file_mgr_addr}`);
+  logger.debug(`web_file_mgr_size: ${web_file_mgr_size.hex()}`);
+
   const exec_fd = fn.jitshm_create.invoke(0, kexp_page_size, 7);
   logger.debug(`exec_fd: ${exec_fd}`);
 
@@ -102,6 +130,7 @@ async function post_jailbreak() {
   if (map_addr.eq(-1)) {
     throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(false)}`);
   }
+}
 
   mem.copy(map_addr, kexp_addr, kexp_u8.length);
 
