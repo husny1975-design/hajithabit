@@ -78,48 +78,32 @@ function patch_proc(p, kp) {
 }
 
 async function post_jailbreak() {
-  const kexp_u8 = await load_file('src/ps5/kexp.bin');
-  const elfldr_u8 = await load_file('src/ps5/elfldr.elf');
-  const kstuff_u8 = await load_file('src/ps5/kstuff.elf');
-  const pldmgr_u8 = await load_file('src/ps5/pldmgr.elf');
-  const shadowmountplus_u8 = await load_file('src/ps5/shadowmountplus.elf');
-  const web_file_mgr_u8 = await load_file('src/ps5/web-file-mgr.elf');
+  const payload_names = [
+    'kexp.bin',
+    'elfldr.elf',
+    'kstuff.elf',
+    'pldmgr.elf',
+    'shadowmountplus.elf',
+    'web-file-mgr.elf',
+  ];
 
-  const kexp_addr = kexp_u8.buffer.data();
-  const kexp_page_size = kexp_u8.length.alignUp(PAGE_SIZE);
+  const payloads = {};
 
-  logger.debug(`kexp_addr: ${kexp_addr}`);
-  logger.debug(`kexp_page_size: ${kexp_page_size.hex()}`);
+  for (const name of payload_names) {
+    const key = name.replace(/[^a-zA-Z0-9]/g, '_');
+    const u8 = await load_file(`src/ps5/${name}`);
+    const addr = u8.buffer.data();
+    const size = u8.length;
+    const page_size = size.alignUp(PAGE_SIZE);
 
-  const elfldr_addr = elfldr_u8.buffer.data();
-  const elfldr_size = elfldr_u8.length;
+    payloads[key] = { u8, addr, size, page_size };
 
-  logger.debug(`elfldr_addr: ${elfldr_addr}`);
-  logger.debug(`elfldr_size: ${elfldr_size.hex()}`);
+    logger.debug(`${key}_addr: ${addr}`);
+    logger.debug(`${key}_size: ${size.hex()}`);
+    logger.debug(`${key}_page_size: ${page_size.hex()}`);
+  }
 
-  const kstuff_addr = kstuff_u8.buffer.data();
-  const kstuff_size = kstuff_u8.length;
-
-  logger.debug(`kstuff_addr: ${kstuff_addr}`);
-  logger.debug(`kstuff_size: ${kstuff_size.hex()}`);
-
-  const pldmgr_addr = pldmgr_u8.buffer.data();
-  const pldmgr_size = pldmgr_u8.length;
-
-  logger.debug(`pldmgr_addr: ${pldmgr_addr}`);
-  logger.debug(`pldmgr_size: ${pldmgr_size.hex()}`);
-
-  const shadowmountplus_addr = shadowmountplus_u8.buffer.data();
-  const shadowmountplus_size = shadowmountplus_u8.length;
-
-  logger.debug(`shadowmountplus_addr: ${shadowmountplus_addr}`);
-  logger.debug(`shadowmountplus_size: ${shadowmountplus_size.hex()}`);
-
-  const web_file_mgr_addr = web_file_mgr_u8.buffer.data();
-  const web_file_mgr_size = web_file_mgr_u8.length;
-
-  logger.debug(`web_file_mgr_addr: ${web_file_mgr_addr}`);
-  logger.debug(`web_file_mgr_size: ${web_file_mgr_size.hex()}`);
+  const kexp_page_size = payloads.kexp_bin.page_size;
 
   const exec_fd = fn.jitshm_create.invoke(0, kexp_page_size, 7);
   logger.debug(`exec_fd: ${exec_fd}`);
@@ -130,8 +114,9 @@ async function post_jailbreak() {
   if (map_addr.eq(-1)) {
     throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(false)}`);
   }
-}
 
+  return payloads;
+}
   mem.copy(map_addr, kexp_addr, kexp_u8.length);
 
   const pthread_addr_addr = mem.alloc(8);
