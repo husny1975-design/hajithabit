@@ -1,5 +1,5 @@
 CACHE MANIFEST
-#v3.4
+#v3.5
 
 CACHE:
 index.html
@@ -7,6 +7,7 @@ photo2.jpg
 src/main.js
 src/userland.js
 src/ps5/impl.js
+src/ps5/relapse.js
 src/ps5/kexp.bin
 src/ps5/elfldr.elf
 src/ps5/kstuff.elf
