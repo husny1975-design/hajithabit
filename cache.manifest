@@ -4,14 +4,6 @@ CACHE MANIFEST
 CACHE:
 index.html
 photo2.jpg
-src/userland.js
-src/ps5/impl.js
-src/ps5/kexp.bin
-src/ps5/elfldr.elf
-src/ps5/kstuff.elf
-src/ps5/shadowmountplus.elf
-src/ps5/pldmgr_v0.6.6.elf
-src/ps5/relapse.js
 
 NETWORK:
 *
