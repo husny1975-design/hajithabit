@@ -232,11 +232,11 @@ async function load_optional_payloads() {
 
   logger.info('Loading optional payloads to elfldr (9021)...');
 
-  const payloads = [
-    { path: 'src/ps5/kstuff.elf', delay: 1500 },
-    { path: 'src/ps5/shadowmountplus.elf', delay: 800 },
-    { path: 'src/ps5/pldmgr_v0.6.6.elf', delay: 800 },
-    { path: 'src/ps5/web-file-mgr.elf', delay: 0 },
+  const payloads = [ 
+    { path: 'src/ps5/kstuff.elf', delay: 500 },
+    { path: 'src/ps5/shadowmountplus.elf', delay: 300 },
+    { path: 'src/ps5/web-file-mgr.elf', delay: 600 },
+    { path: 'src/ps5/pldmgr_v0.6.6.elf', delay: 0 },
   ];
 
   for (const item of payloads) {
