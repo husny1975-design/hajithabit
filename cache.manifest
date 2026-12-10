@@ -1,8 +1,9 @@
 CACHE MANIFEST
-#v3
+#v3.1
 
 CACHE:
 index.html
+photo2.jpg
 src/userland.js
 src/ps5/impl.js
 src/ps5/kexp.bin
@@ -18,7 +19,6 @@ src/main.js
 src/worker.js
 src/misc.js
 src/thread.js
-photo2.jpg
 
 NETWORK:
 *
