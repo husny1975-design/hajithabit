@@ -64,6 +64,7 @@
       letter-spacing: 0.04em;
       color: #7dd3fc;
       transition: all 0.3s ease;
+      cursor: pointer;
     }
 
     .status-box.done {
@@ -198,52 +199,6 @@
       consoleEl.scrollTop = consoleEl.scrollHeight;
     }
 
-    // Start jailbreak once R2 (button index 7 on DualSense) is pressed
-    let jailbreakStarted = false;
-    function startJailbreak(sourceLabel) {
-      if (jailbreakStarted) return;
-      jailbreakStarted = true;
-
-      statusBox.classList.remove('waiting');
-      statusText.textContent = 'Jailbreaking...';
-      appendLog(`[+] ${sourceLabel} detected -> starting jailbreak...`);
-
-      const script = document.createElement('script');
-      script.src = 'src/main.js';
-      script.onerror = () => appendLog('[ERR] Failed to load src/main.js');
-      document.body.appendChild(script);
-    }
-
-    function pollR2() {
-      if (jailbreakStarted) return;
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      for (let i = 0; i < pads.length; i++) {
-        const pad = pads[i];
-        if (!pad || !pad.buttons) continue;
-        const r2 = pad.buttons[7];
-        if (r2 && (r2.pressed || r2.value > 0.5)) {
-          startJailbreak('Controller R2');
-          return;
-        }
-      }
-      requestAnimationFrame(pollR2);
-    }
-
-    window.addEventListener('gamepadconnected', (e) => {
-      if (!jailbreakStarted) {
-        appendLog(`[*] Controller connected (${e.gamepad.id}). Press R2 to proceed.`);
-      }
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (!jailbreakStarted && (e.key === 'r' || e.key === 'R' || e.key === 'Enter')) {
-        startJailbreak(`Key (${e.key})`);
-      }
-    });
-
-    appendLog('[*] Waiting for R2 trigger press...');
-    requestAnimationFrame(pollR2);
-
     window.addEventListener('error', (ev) => {
       if (ev.error instanceof Event) return;
       const loc = ev.filename ? `${ev.filename}:${ev.lineno}:${ev.colno}` : 'inline';
@@ -261,6 +216,60 @@
       origConsoleError(...args);
       appendLog(`[CONSOLE.ERR] ${args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`);
     };
+
+    let jailbreakStarted = false;
+    function startJailbreak(sourceLabel) {
+      if (jailbreakStarted) return;
+      jailbreakStarted = true;
+
+      statusBox.classList.remove('waiting');
+      statusText.textContent = 'Jailbreaking...';
+      appendLog(`[+] ${sourceLabel} -> loading src/main.js...`);
+
+      const script = document.createElement('script');
+      script.src = 'src/main.js';
+      script.onload = () => appendLog('[+] src/main.js loaded.');
+      script.onerror = () => appendLog('[ERR] Failed to load src/main.js (404 or blocked).');
+      document.body.appendChild(script);
+    }
+
+    statusBox.addEventListener('click', () => startJailbreak('Status pill click'));
+
+    window.addEventListener('keydown', (e) => {
+      if (jailbreakStarted) return;
+      appendLog(`[INPUT] key="${e.key}" code="${e.code}" keyCode=${e.keyCode}`);
+      if (
+        e.key === 'PageDown' ||
+        e.keyCode === 34 ||
+        e.key === 'Enter' ||
+        e.keyCode === 13 ||
+        e.key === ' ' ||
+        e.key === 'r' ||
+        e.key === 'R'
+      ) {
+        e.preventDefault();
+        startJailbreak(`R2 / Key (${e.key || e.keyCode})`);
+      }
+    });
+
+    function pollR2() {
+      if (jailbreakStarted) return;
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (let i = 0; i < pads.length; i++) {
+        const pad = pads[i];
+        if (!pad) continue;
+        const r2Btn = pad.buttons && pad.buttons[7];
+        const r2Axis = pad.axes && pad.axes[5];
+        if ((r2Btn && (r2Btn.pressed || r2Btn.value > 0.5)) || (typeof r2Axis === 'number' && r2Axis > 0.5)) {
+          startJailbreak('Gamepad R2');
+          return;
+        }
+      }
+      requestAnimationFrame(pollR2);
+    }
+
+    appendLog(`[*] Waiting for R2 (or click status pill). getGamepads=${Boolean(navigator.getGamepads)}`);
+    if (navigator.getGamepads) requestAnimationFrame(pollR2);
 
     function readSavedCache() {
       try {
@@ -316,6 +325,7 @@
 
       let totalFiles = 0;
       let cachedFiles = 0;
+      let manifestEntries = [];
       let manifestSig = '';
       let completedEvent = false;
       let retryCount = 0;
@@ -473,8 +483,8 @@
         .then((txt) => {
           if (!txt) return;
           manifestSig = txt.slice(0, 120);
-          const entries = parseEntries(txt);
-          if (entries.length) totalFiles = Math.max(totalFiles, entries.length);
+          manifestEntries = parseEntries(txt);
+          if (manifestEntries.length) totalFiles = Math.max(totalFiles, manifestEntries.length);
           sync();
         })
         .catch(() => {});
