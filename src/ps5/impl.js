@@ -244,7 +244,7 @@ async function load_optional_payloads() {
       const u8 = await load_file(item.path);
       await send_elf_to_9021(u8);
     } catch (e) {
-      logger.warn(`Failed optional payload (${item.path}): ${e}`);
+      logger.info(`Skip optional payload (${item.path}): ${e}`);
     }
     if (item.delay > 0) {
       await wait_ms(item.delay);
