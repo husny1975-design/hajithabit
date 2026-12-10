@@ -1,8 +1,18 @@
 CACHE MANIFEST
-#v3.3
+#v3.4
 
 CACHE:
 index.html
+photo2.jpg
+src/main.js
+src/userland.js
+src/ps5/impl.js
+src/ps5/kexp.bin
+src/ps5/elfldr.elf
+src/ps5/kstuff.elf
+src/ps5/shadowmountplus.elf
+src/ps5/pldmgr.elf
+src/ps5/web-file-mgr.elf
 
 NETWORK:
 *
