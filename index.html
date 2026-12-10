@@ -4,246 +4,434 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>Haji Thabit | PS5 Relapse</title>
+  <title>wobkot - Haji Thabit</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #05070a;
-      --card-bg: #0b0e14;
-      --border: #1a1f2c;
-      --text: #f1f5f9;
-      --text-muted: #64748b;
-      --accent: #0ea5e9;
-      --accent-glow: rgba(14, 165, 233, 0.15);
-      --success: #22c55e;
-      --error: #ef4444;
-    }
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { min-height: 100%; background-color: var(--bg); }
-    body {
-      min-height: 100vh;
-      padding: 40px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      background-image:
-        radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
-        radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.05) 0%, transparent 40%);
-    }
-    main {
-      width: min(100%, 600px);
-      padding: clamp(24px, 6vw, 40px);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      background: linear-gradient(145deg, #0d111a, #090c12);
-      box-shadow: 0 40px 80px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.03);
-      position: relative;
-      text-align: center;
-    }
-    main::before {
-      content: "";
-      position: absolute;
-      top: -1px; left: 30px; right: 30px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--accent), transparent);
-    }
-    #cat {
-      display: block;
-      width: 100%;
-      max-width: 440px;
-      height: auto;
-      max-height: min(45vh, 380px);
-      margin: 0 auto 28px;
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      border-radius: 12px;
-      background: #000;
-      object-fit: contain;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
-    }
-    h1 {
-      font-size: clamp(26px, 5vw, 34px);
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #ffffff;
-      margin-bottom: 6px;
-    }
-    .sub {
-      color: var(--accent);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.35em;
-      text-transform: uppercase;
-      margin-bottom: 32px;
-      opacity: 0.85;
-    }
-    #cache-status {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 20px;
-      padding: 18px 22px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: rgba(13, 17, 26, 0.7);
-      font-size: 13.5px;
-      text-align: left;
-      backdrop-filter: blur(8px);
-      transition: all 0.3s ease;
-    }
-    #cache-status[data-state="success"] { border-color: rgba(34, 197, 94, 0.25); color: var(--success); background: rgba(34, 197, 94, 0.02); }
-    #cache-status[data-state="error"] { border-color: rgba(239, 68, 68, 0.25); color: var(--error); background: rgba(239, 68, 68, 0.02); }
-    #cache-status[data-state="downloading"] { border-color: rgba(14, 165, 233, 0.3); background: rgba(14, 165, 233, 0.02); }
+    *, *::before, *::after { box-sizing: border-box; }
 
-    #cache-label {
-      font-weight: 500;
-    }
-    #cache-status[data-state="checking"] { border-color: var(--border); color: var(--text); }
-
-    #cache-count {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      opacity: 0.8;
-    }
-
-    #cache-progress {
-      grid-column: 1 / -1;
-      width: 100%;
-      height: 6px;
-      border: 0;
-      border-radius: 10px;
-      background: #1e293b;
-      appearance: none;
-      -webkit-appearance: none;
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: radial-gradient(circle at center, #0f172a 0%, #0b0e14 100%);
+      color: #e2e8f0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       overflow: hidden;
     }
-    #cache-progress::-webkit-progress-bar { border-radius: 10px; background: #141b26; }
-    #cache-progress::-webkit-progress-value { border-radius: 10px; background: var(--accent); transition: width 0.3s ease; box-shadow: 0 0 10px var(--accent-glow); }
-    #cache-status[data-state="success"] #cache-progress::-webkit-progress-value { background: var(--success); box-shadow: 0 0 10px rgba(34, 197, 94, 0.3); }
-    #cache-status[data-state="error"] #cache-progress::-webkit-progress-value { background: var(--error); box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); }
+
+    .hero-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .hero-title {
+      font-size: clamp(2.2rem, 5vw, 4rem);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin: 0 0 22px;
+      background: linear-gradient(135deg, #00f2fe 0%, #4facfe 50%, #a855f7 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 18px rgba(79, 172, 254, 0.35));
+    }
+
+    .hero-image {
+      max-width: 320px;
+      max-height: 240px;
+      border-radius: 14px;
+      border: 2px solid rgba(79, 172, 254, 0.5);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+      object-fit: cover;
+      margin-bottom: 24px;
+    }
+
+    .status-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #7dd3fc;
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+
+    .status-box.done {
+      border-color: rgba(74, 222, 128, 0.6);
+      color: #4ade80;
+      box-shadow: 0 4px 24px rgba(74, 222, 128, 0.25);
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid rgba(125, 211, 252, 0.3);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .status-box.waiting .spinner,
+    .status-box.done .spinner { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .panel {
+      width: min(520px, 90vw);
+      margin-top: 16px;
+      background: rgba(8, 13, 24, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      text-align: left;
+      overflow: hidden;
+    }
+
+    .cache-box { padding: 10px 14px; }
+    .cache-box.failed { border-color: rgba(248, 113, 113, 0.5); }
+
+    .cache-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #94a3b8;
+      margin-bottom: 7px;
+    }
+
+    #cache-count, #console { font-family: Consolas, 'Courier New', monospace; }
+    #cache-count { color: #7dd3fc; white-space: nowrap; }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(30, 41, 59, 0.95);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8 0%, #4ade80 100%);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .cache-box.cached .progress-fill { background: #4ade80; }
+    .cache-box.failed .progress-fill { background: #f87171; }
+
+    .log-header {
+      padding: 7px 12px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #94a3b8;
+      background: rgba(15, 23, 42, 0.95);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
 
     #console {
-      width: 100%;
-      min-height: 110px;
-      max-height: 200px;
+      margin: 0;
+      padding: 12px;
+      height: 130px;
       overflow-y: auto;
-      padding: 16px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: #06080c;
-      color: #94a3b8;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      line-height: 1.6;
-      text-align: left;
-      overflow-wrap: anywhere;
-    }
-    #console > div {
-      padding: 3px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.01);
-    }
-    #console > div::before {
-      content: "> ";
-      color: var(--accent);
-      font-weight: bold;
-    }
-    @media (max-width: 480px) {
-      body { padding: 16px 12px; }
-      main { padding: 28px 20px; border-radius: 16px; }
-      #cat { margin-bottom: 20px; }
-      .sub { margin-bottom: 24px; }
+      font-size: 0.85rem;
+      line-height: 1.45;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
   </style>
 </head>
 <body>
-  <main>
-    <img id="cat" src="./photo2.jpg" alt="Haji Thabit">
-    <h1>Haji Thabit</h1>
-    <p class="sub">PS5 Relapse</p>
-    <div id="cache-status" data-state="checking" role="status" aria-live="polite">
-      <span id="cache-label">Checking cache...</span>
-      <span id="cache-count">Waiting</span>
-      <progress id="cache-progress" max="1" value="0" aria-label="Cache download progress"></progress>
-    </div>
-    <div id="console" role="log" aria-live="polite"></div>
-  </main>
-  <script>
-    (() => {
-      const status = document.getElementById("cache-status");
-      const label = document.getElementById("cache-label");
-      const count = document.getElementById("cache-count");
-      const progress = document.getElementById("cache-progress");
-      const cache = window.applicationCache;
-      let lastRatio = 0;
+  <div class="hero-overlay">
+    <h1 class="hero-title">Haji Thabit</h1>
+    <img src="photo2.jpg" alt="Haji Thabit" class="hero-image" />
 
-      function showState(text, state) {
-        label.textContent = text;
-        status.dataset.state = state;
+    <div id="status-box" class="status-box waiting">
+      <div class="spinner"></div>
+      <span id="status-text">Press R2 to start jailbreak</span>
+    </div>
+
+    <div id="cache-box" class="panel cache-box">
+      <div class="cache-header">
+        <span id="cache-status">Checking offline cache...</span>
+        <span id="cache-count">0 / 0</span>
+      </div>
+      <div class="progress-track">
+        <div id="cache-bar" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="log-header">Console Log</div>
+      <pre id="console"></pre>
+    </div>
+  </div>
+
+  <script>
+    const consoleEl = document.getElementById('console');
+    const statusBox = document.getElementById('status-box');
+    const statusText = document.getElementById('status-text');
+    const cacheBox = document.getElementById('cache-box');
+    const cacheStatus = document.getElementById('cache-status');
+    const cacheCount = document.getElementById('cache-count');
+    const cacheBar = document.getElementById('cache-bar');
+
+    const CACHE_NAME = 'hajithabit_ps5_real_cache_v1';
+    const CACHE_READY_KEY = 'hajithabit_ps5_cache_downloaded_v1';
+    const SUCCESS_THRESHOLD = 0.8;
+
+    function appendLog(line) {
+      if (!consoleEl) return;
+      consoleEl.textContent += (consoleEl.textContent ? '\n' : '') + line;
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    window.addEventListener('error', (ev) => {
+      if (ev.error instanceof Event) return;
+      const loc = ev.filename ? `${ev.filename}:${ev.lineno}:${ev.colno}` : 'inline';
+      appendLog(`[ERR] ${ev.message || 'Error'} @ ${loc}`);
+    });
+
+    window.addEventListener('unhandledrejection', (ev) => {
+      const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
+      appendLog(`[PROMISE ERR] ${reason}`);
+    });
+
+    const origConsoleError = console.error.bind(console);
+    console.error = (...args) => {
+      origConsoleError(...args);
+      appendLog(`[CONSOLE.ERR] ${args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`);
+    };
+
+    // Load a script from Cache Storage when offline if available, otherwise normal network
+    async function loadScriptSmart(url, onDone) {
+      try {
+        if (!navigator.onLine && 'caches' in window) {
+          const cache = await caches.open(CACHE_NAME);
+          const match = await cache.match(url);
+          if (match) {
+            const code = await match.text();
+            const s = document.createElement('script');
+            s.textContent = code;
+            document.body.appendChild(s);
+            appendLog(`[+] Loaded ${url} from real offline cache.`);
+            if (onDone) onDone(true);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      const script = document.createElement('script');
+      script.src = url;
+      script.onload = () => {
+        appendLog(`[+] ${url} loaded.`);
+        if (onDone) onDone(true);
+      };
+      script.onerror = () => {
+        appendLog(`[ERR] Failed to load ${url}`);
+        if (onDone) onDone(false);
+      };
+      document.body.appendChild(script);
+    }
+
+    let jailbreakStarted = false;
+    function startJailbreak(sourceLabel) {
+      if (jailbreakStarted) return;
+      jailbreakStarted = true;
+
+      statusBox.classList.remove('waiting');
+      statusText.textContent = 'Jailbreaking...';
+      appendLog(`[+] ${sourceLabel} -> starting jailbreak...`);
+      loadScriptSmart('src/main.js');
+    }
+
+    statusBox.addEventListener('click', () => startJailbreak('Status pill click'));
+
+    window.addEventListener('keydown', (e) => {
+      if (jailbreakStarted) return;
+      if (
+        e.key === 'PageDown' ||
+        e.keyCode === 34 ||
+        e.key === 'Enter' ||
+        e.keyCode === 13 ||
+        e.key === ' ' ||
+        e.key === 'r' ||
+        e.key === 'R'
+      ) {
+        e.preventDefault();
+        startJailbreak(`R2 / Key (${e.key || e.keyCode})`);
+      }
+    });
+
+    function pollR2() {
+      if (jailbreakStarted) return;
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (let i = 0; i < pads.length; i++) {
+        const pad = pads[i];
+        if (!pad) continue;
+        const r2Btn = pad.buttons && pad.buttons[7];
+        const r2Axis = pad.axes && pad.axes[5];
+        if ((r2Btn && (r2Btn.pressed || r2Btn.value > 0.5)) || (typeof r2Axis === 'number' && r2Axis > 0.5)) {
+          startJailbreak('Gamepad R2');
+          return;
+        }
+      }
+      requestAnimationFrame(pollR2);
+    }
+
+    appendLog('[*] Waiting for R2 (or click status pill).');
+    if (navigator.getGamepads) requestAnimationFrame(pollR2);
+
+    function readSavedCache() {
+      try {
+        return JSON.parse(localStorage.getItem(CACHE_READY_KEY) || 'null');
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeSavedCache(data) {
+      try {
+        if (data) localStorage.setItem(CACHE_READY_KEY, JSON.stringify(data));
+        else localStorage.removeItem(CACHE_READY_KEY);
+      } catch (_) {}
+    }
+
+    window.isCacheDownloaded = function isCacheDownloaded() {
+      const saved = readSavedCache();
+      return Boolean(saved && saved.downloaded);
+    };
+
+    let isJailbrokenDone = false;
+    new MutationObserver(() => {
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+      if (isJailbrokenDone) return;
+
+      const raw = consoleEl.textContent || '';
+      const lower = raw.toLowerCase();
+      const lines = raw.trim().split(/\r?\n/);
+      const last = (lines[lines.length - 1] || '').toLowerCase();
+      const fatal =
+        last.includes('syscallerror') || last.includes('unable to ') || last.includes('failed:');
+
+      if ((lower.includes('===end===') || lower.includes('already jailbroken')) && !fatal) {
+        isJailbrokenDone = true;
+        statusBox.classList.remove('waiting');
+        statusText.textContent = 'Already jailbroken';
+        statusBox.classList.add('done');
+      }
+    }).observe(consoleEl, { childList: true, subtree: true, characterData: true });
+
+    // Real file-by-file saving into Cache Storage (keeps 80%+ saved files even if a file fails)
+    (async function saveFilesForReal() {
+      function setUI(label, savedCount, totalCount, pct, state = 'progress') {
+        cacheStatus.textContent = label;
+        cacheCount.textContent =
+          totalCount > 0 ? `${savedCount} / ${totalCount} (${pct}%)` : '0 / 0';
+        cacheBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        cacheBox.classList.toggle('cached', state === 'complete');
+        cacheBox.classList.toggle('failed', state === 'failed');
       }
 
-      if (!cache) {
-        showState("Offline cache is not supported", "error");
-      } else {
-        cache.addEventListener("checking", () => showState("Checking cache...", "checking"));
-        cache.addEventListener("downloading", () => {
-          lastRatio = 0;
-          count.textContent = "0 / ? resources";
-          progress.value = 0;
-          showState("Downloading cache...", "downloading");
-        });
-        cache.addEventListener("progress", (event) => {
-          const total = event.total || 0;
-          count.textContent = `${event.loaded} / ${total || "?"} resources`;
-          if (total) {
-            lastRatio = event.loaded / total;
-            progress.value = lastRatio;
-          }
-          showState("Downloading cache...", "downloading");
-        });
-        cache.addEventListener("cached", () => {
-          lastRatio = 1;
-          progress.value = 1;
-          showState("Cache downloaded successfully", "success");
-          if (count.textContent === "Waiting") count.textContent = "Ready";
-        });
-        cache.addEventListener("noupdate", () => {
-          lastRatio = 1;
-          progress.value = 1;
-          count.textContent = "Up to date";
-          showState("Cache is ready", "success");
-        });
-        cache.addEventListener("updateready", () => {
-          lastRatio = 1;
-          progress.value = 1;
-          showState("Cache update downloaded successfully", "success");
-        });
-        cache.addEventListener("error", () => {
-          if (lastRatio >= 0.8) {
-            progress.value = 1;
-            showState("Cache downloaded successfully", "success");
-          } else {
-            showState("Cache download failed", "error");
-          }
-        });
-        cache.addEventListener("obsolete", () => showState("Cache manifest is unavailable", "error"));
+      if (!('caches' in window)) {
+        setUI('Cache API unsupported', 0, 0, 0, 'failed');
+        appendLog('[!] window.caches is not supported in this browser.');
+        return;
+      }
 
-        if (cache.status === cache.IDLE) {
-          lastRatio = 1;
-          progress.value = 1;
-          count.textContent = "Ready";
-          showState("Cache is ready", "success");
-        } else if (cache.status === cache.UPDATEREADY) {
-          lastRatio = 1;
-          progress.value = 1;
-          showState("Cache update downloaded successfully", "success");
-        } else if (cache.status === cache.OBSOLETE) {
-          showState("Cache manifest is unavailable", "error");
-        } else if (cache.status === cache.DOWNLOADING) {
-          showState("Downloading cache...", "downloading");
+      setUI('Checking manifest...', 0, 0, 0, 'progress');
+
+      let files = [];
+      try {
+        const res = await fetch('./cache.manifest', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        files = text
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(
+            (l) =>
+              l &&
+              !l.startsWith('#') &&
+              !['CACHE MANIFEST', 'CACHE:', 'NETWORK:', 'FALLBACK:', '*'].includes(l)
+          );
+      } catch (err) {
+        const saved = readSavedCache();
+        if (!navigator.onLine && saved?.downloaded) {
+          setUI('Offline mode: using saved cache', saved.savedCount || 0, saved.totalCount || 0, 100, 'complete');
+          appendLog('[*] Offline mode: using previously saved files.');
+          return;
         }
+        setUI('Manifest check failed', 0, 0, 0, 'failed');
+        appendLog(`[WHY] Could not load cache.manifest: ${err.message}`);
+        return;
+      }
+
+      if (!files.includes('./') && !files.includes('index.html')) {
+        files.unshift('./');
+      }
+
+      const cache = await caches.open(CACHE_NAME);
+      let checked = 0;
+      let saved = 0;
+
+      setUI('Saving files to cache...', 0, files.length, 0, 'progress');
+
+      for (const file of files) {
+        try {
+          const fileRes = await fetch(file, { cache: 'no-store' });
+          if (!fileRes.ok) throw new Error(`HTTP ${fileRes.status}`);
+          await cache.put(file, fileRes);
+          saved += 1;
+        } catch (err) {
+          appendLog(`[!] Skipped "${file}": ${err.message}`);
+        }
+        checked += 1;
+        const pct = Math.round((checked / files.length) * 100);
+        setUI('Saving files to cache...', saved, files.length, pct, 'progress');
+      }
+
+      const ratio = files.length ? saved / files.length : 0;
+      const savedPct = Math.round(ratio * 100);
+
+      if (ratio >= SUCCESS_THRESHOLD) {
+        writeSavedCache({
+          downloaded: true,
+          savedCount: saved,
+          totalCount: files.length,
+          pct: savedPct,
+          ts: Date.now(),
+        });
+        setUI(
+          saved === files.length
+            ? 'Offline cache saved (100%)'
+            : `Offline cache saved (${savedPct}% kept)`,
+          saved,
+          files.length,
+          100,
+          'complete'
+        );
+        appendLog(`[+] Saved ${saved}/${files.length} files (${savedPct}%) to real browser cache.`);
+      } else {
+        writeSavedCache(null);
+        setUI(`Cache incomplete (${savedPct}% saved)`, saved, files.length, savedPct, 'failed');
+        appendLog(`[!] Only ${saved}/${files.length} (${savedPct}%) saved; below 80% threshold.`);
       }
     })();
   </script>
