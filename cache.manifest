@@ -1,7 +1,7 @@
 CACHE MANIFEST
-#v3.5
+#v3.6
 
 CACHE:
-index.html
+src/ps5/impl.js
 NETWORK:
 *
