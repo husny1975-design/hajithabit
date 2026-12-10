@@ -147,6 +147,14 @@
         background: #4ade80;
       }
 
+      .cache-box.failed {
+        border-color: rgba(248, 113, 113, 0.5);
+      }
+
+      .cache-box.failed .progress-fill {
+        background: #f87171;
+      }
+
       /* Visible console log box */
       .log-box {
         width: min(520px, 90vw);
@@ -221,20 +229,73 @@
       const cacheCount = document.getElementById('cache-count');
       const cacheBar = document.getElementById('cache-bar');
 
-      // Watch console text for completion keywords from main.js and auto-scroll
+      const CACHE_READY_KEY = 'hajithabit_ps5_cache_downloaded_v1';
+
+      function appendLog(line) {
+        if (!consoleEl) return;
+        consoleEl.textContent += (consoleEl.textContent ? '\n' : '') + line;
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+      }
+
+      function setCacheSavedFlag(isSaved, manifestHash = '') {
+        try {
+          if (isSaved) {
+            localStorage.setItem(
+              CACHE_READY_KEY,
+              JSON.stringify({ downloaded: true, manifestHash, ts: Date.now() })
+            );
+          } else {
+            localStorage.removeItem(CACHE_READY_KEY);
+          }
+        } catch (_) {}
+      }
+
+      function readCacheSavedFlag() {
+        try {
+          const raw = localStorage.getItem(CACHE_READY_KEY);
+          if (!raw) return null;
+          return JSON.parse(raw);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // Expose a helper so main.js or other scripts can check if cache is downloaded
+      window.isCacheDownloaded = function isCacheDownloaded() {
+        const appCache = window.applicationCache;
+        const activeReady =
+          Boolean(appCache) &&
+          (appCache.status === appCache.IDLE || appCache.status === appCache.UPDATEREADY);
+        const saved = readCacheSavedFlag();
+        return Boolean(activeReady || (saved && saved.downloaded));
+      };
+
+      // Watch console text for explicit completion markers after payloads finish
+      let isJailbrokenDone = false;
+
       const observer = new MutationObserver(() => {
         consoleEl.scrollTop = consoleEl.scrollHeight;
 
-        const log = (consoleEl.textContent || '').toLowerCase();
+        if (isJailbrokenDone) return;
 
-        if (
-          log.includes('already jailbroken') ||
-          log.includes('jailbroken') ||
-          log.includes('done') ||
-          log.includes('success') ||
-          log.includes('complete') ||
-          log.includes('payload loaded')
-        ) {
+        const rawLog = consoleEl.textContent || '';
+        const log = rawLog.toLowerCase();
+
+        // Check only explicit end/completion markers after payloads finish
+        const hasExplicitCompletion =
+          log.includes('===end===') ||
+          log.includes('already jailbroken');
+
+        // Avoid triggering if the latest line clearly shows a fatal error/failure
+        const lines = rawLog.trim().split(/\r?\n/);
+        const lastLine = (lines[lines.length - 1] || '').toLowerCase();
+        const hasFatalLastLine =
+          lastLine.includes('syscallerror') ||
+          lastLine.includes('unable to ') ||
+          lastLine.includes('failed:');
+
+        if (hasExplicitCompletion && !hasFatalLastLine) {
+          isJailbrokenDone = true;
           statusText.textContent = 'Already jailbroken';
           statusBox.classList.add('done');
         }
@@ -246,123 +307,186 @@
         characterData: true,
       });
 
-      // Track AppCache (cache.manifest) progress
+      // Track AppCache (cache.manifest) progress & verify download completion
       (function initCacheProgress() {
         const appCache = window.applicationCache;
         if (!appCache) {
           cacheStatus.textContent = 'AppCache unsupported';
+          setCacheSavedFlag(false);
           return;
         }
 
         let totalFiles = 0;
         let cachedFiles = 0;
+        let manifestSignature = '';
+        let downloadCompletedEventFired = false;
 
-        // Read total entries from cache.manifest so count is accurate even on PS5 WebKit
-        fetch('cache.manifest', { cache: 'no-store' })
-          .then((res) => (res.ok ? res.text() : ''))
-          .then((text) => {
-            if (!text) return;
-            const lines = text
-              .split(/\r?\n/)
-              .map((l) => l.trim())
-              .filter(
-                (l) =>
-                  l &&
-                  !l.startsWith('#') &&
-                  l !== 'CACHE MANIFEST' &&
-                  l !== 'CACHE:' &&
-                  l !== 'NETWORK:' &&
-                  l !== 'FALLBACK:' &&
-                  l !== '*'
-              );
-            totalFiles = lines.length;
-            updateUI(cacheStatus.textContent);
-          })
-          .catch(() => {});
+        function parseManifestEntries(text) {
+          return text
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(
+              (l) =>
+                l &&
+                !l.startsWith('#') &&
+                l !== 'CACHE MANIFEST' &&
+                l !== 'CACHE:' &&
+                l !== 'NETWORK:' &&
+                l !== 'FALLBACK:' &&
+                l !== '*'
+            );
+        }
 
-        function updateUI(label, forceDone = false) {
-          if (forceDone && totalFiles > 0) {
+        function updateUI(label, state = 'progress') {
+          const isComplete = state === 'complete';
+          const isFailed = state === 'failed';
+
+          if (isComplete && totalFiles > 0) {
             cachedFiles = totalFiles;
           }
-          const pct =
-            forceDone
-              ? 100
-              : totalFiles > 0
-                ? Math.min(100, Math.round((cachedFiles / totalFiles) * 100))
-                : 0;
+
+          const pct = isComplete
+            ? 100
+            : totalFiles > 0
+              ? Math.min(100, Math.round((cachedFiles / totalFiles) * 100))
+              : 0;
 
           cacheStatus.textContent = label;
           cacheCount.textContent =
             totalFiles > 0 ? `${cachedFiles} / ${totalFiles} (${pct}%)` : `${cachedFiles} cached`;
           cacheBar.style.width = `${pct}%`;
 
-          if (forceDone) {
-            cacheBox.classList.add('cached');
+          cacheBox.classList.toggle('cached', isComplete);
+          cacheBox.classList.toggle('failed', isFailed);
+        }
+
+        function verifyCacheDownloaded(reasonLabel) {
+          const isReadyStatus =
+            appCache.status === appCache.IDLE || appCache.status === appCache.UPDATEREADY;
+
+          if (isReadyStatus || downloadCompletedEventFired) {
+            setCacheSavedFlag(true, manifestSignature);
+            updateUI(`${reasonLabel} (Downloaded & Verified)`, 'complete');
+            return true;
           }
+          return false;
         }
 
         function syncInitialStatus() {
+          const saved = readCacheSavedFlag();
+
           switch (appCache.status) {
             case appCache.UNCACHED:
-              updateUI('Uncached');
+              updateUI(
+                saved && saved.downloaded ? 'Previously cached (checking...)' : 'Uncached (not downloaded)',
+                'progress'
+              );
               break;
             case appCache.IDLE:
-              updateUI('Offline cache ready', true);
+              verifyCacheDownloaded('Offline cache ready');
               break;
             case appCache.CHECKING:
-              updateUI('Checking manifest...');
+              updateUI('Checking manifest...', 'progress');
               break;
             case appCache.DOWNLOADING:
-              updateUI('Caching files...');
+              updateUI('Downloading files to cache...', 'progress');
               break;
             case appCache.UPDATEREADY:
-              updateUI('Update ready (reload for new build)', true);
+              verifyCacheDownloaded('Update ready (reload for new build)');
               break;
             case appCache.OBSOLETE:
-              updateUI('Cache obsolete');
+              setCacheSavedFlag(false);
+              updateUI('Cache obsolete', 'failed');
               break;
           }
         }
 
+        // Fetch manifest to get accurate file count & build signature
+        fetch('cache.manifest', { cache: 'no-store' })
+          .then((res) => (res.ok ? res.text() : ''))
+          .then((text) => {
+            if (!text) return;
+            manifestSignature = text.slice(0, 120);
+            const entries = parseManifestEntries(text);
+            totalFiles = entries.length;
+
+            const saved = readCacheSavedFlag();
+            if (
+              saved &&
+              saved.downloaded &&
+              saved.manifestHash &&
+              saved.manifestHash !== manifestSignature
+            ) {
+              // Manifest changed on server: wait for fresh download completion
+              setCacheSavedFlag(false);
+            }
+
+            if (appCache.status === appCache.IDLE || appCache.status === appCache.UPDATEREADY) {
+              verifyCacheDownloaded('Offline cache ready');
+            } else {
+              updateUI(cacheStatus.textContent, cacheBox.classList.contains('cached') ? 'complete' : 'progress');
+            }
+          })
+          .catch(() => {});
+
         appCache.addEventListener('checking', () => {
           cachedFiles = 0;
-          cacheBox.classList.remove('cached');
-          updateUI('Checking manifest...');
+          downloadCompletedEventFired = false;
+          updateUI('Checking manifest...', 'progress');
         });
 
         appCache.addEventListener('downloading', () => {
           cachedFiles = 0;
-          cacheBox.classList.remove('cached');
-          updateUI('Downloading files to cache...');
+          downloadCompletedEventFired = false;
+          setCacheSavedFlag(false);
+          updateUI('Downloading files to cache...', 'progress');
         });
 
-        appCache.addEventListener('progress', () => {
-          cachedFiles += 1;
-          updateUI('Caching files...');
+        appCache.addEventListener('progress', (e) => {
+          if (typeof e.loaded === 'number' && typeof e.total === 'number' && e.total > 0) {
+            cachedFiles = Math.min(totalFiles || e.total, e.loaded);
+          } else {
+            cachedFiles += 1;
+          }
+          updateUI('Caching files...', 'progress');
         });
 
         appCache.addEventListener('cached', () => {
-          updateUI('Offline cache complete', true);
+          downloadCompletedEventFired = true;
+          verifyCacheDownloaded('Offline cache complete');
+          appendLog('[+] AppCache download complete: offline cache verified.');
         });
 
         appCache.addEventListener('updateready', () => {
+          downloadCompletedEventFired = true;
           try {
             appCache.swapCache();
           } catch (_) {}
-          updateUI('Cache updated & ready', true);
+          verifyCacheDownloaded('Cache updated & ready');
+          appendLog('[+] AppCache updated and swapped into active cache.');
         });
 
         appCache.addEventListener('noupdate', () => {
-          updateUI('Offline cache ready', true);
+          downloadCompletedEventFired = true;
+          verifyCacheDownloaded('Offline cache ready');
         });
 
         appCache.addEventListener('error', () => {
-          // If offline and already cached, status may still be IDLE
-          if (appCache.status === appCache.IDLE) {
-            updateUI('Offline cache ready', true);
-          } else {
-            updateUI('Cache check skipped / offline');
+          // If already IDLE/UPDATEREADY, cache is still present locally
+          if (verifyCacheDownloaded('Offline cache ready (check skipped)')) {
+            return;
           }
+
+          // If offline and previously downloaded, keep indicator non-destructive while noting offline
+          const saved = readCacheSavedFlag();
+          if (!navigator.onLine && saved && saved.downloaded) {
+            updateUI('Offline mode: using saved cache', 'complete');
+            return;
+          }
+
+          setCacheSavedFlag(false);
+          updateUI('Cache download FAILED (check manifest/404)', 'failed');
+          appendLog(`[!] AppCache error (status=${appCache.status}): cache not confirmed downloaded.`);
         });
 
         syncInitialStatus();
