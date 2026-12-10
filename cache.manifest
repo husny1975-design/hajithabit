@@ -6,7 +6,6 @@ cache.manifest
 index.html
 photo2.jpg
 src/main.js
-src/userland.js
 src/misc.js
 src/thread.js
 src/worker.js
