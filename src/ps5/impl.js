@@ -149,7 +149,32 @@ async function post_jailbreak() {
   mem.free(payload_args);
   mem.free(ret_addr);
 
-  await load_optional_payloads();
+  async function load_optional_payloads() {
+  logger.info('Waiting 1000ms for elfldr (9021) to bind...');
+  await wait_ms(1000);
+
+  logger.info('Loading optional payloads to elfldr (9021)...');
+
+  const payloads = [
+    { path: 'src/ps5/kstuff.elf', delay: 1500 },
+    { path: 'src/ps5/shadowmountplus.elf', delay: 800 },
+    { path: 'src/ps5/pldmgr.elf', delay: 800 },
+    { path: 'src/ps5/web-file-mgr.elf', delay: 0 },
+  ];
+
+  for (const item of payloads) {
+    try {
+      const u8 = await load_file(item.path);
+      await send_elf_to_9021(u8);
+    } catch (e) {
+      logger.warn(`Failed optional payload (${item.path}): ${e}`);
+    }
+    if (item.delay > 0) {
+      await wait_ms(item.delay);
+    }
+  }
+
+  logger.info('Optional payloads finished.');
 }
 
 function wait_ms(ms) {
