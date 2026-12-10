@@ -81,6 +81,7 @@
       animation: spin 0.8s linear infinite;
     }
 
+    .status-box.waiting .spinner,
     .status-box.done .spinner { display: none; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -154,16 +155,15 @@
       word-break: break-word;
     }
   </style>
-  <script src="src/main.js" defer></script>
 </head>
 <body>
   <div class="hero-overlay">
     <h1 class="hero-title">Haji Thabit</h1>
     <img src="photo2.jpg" alt="Haji Thabit" class="hero-image" />
 
-    <div id="status-box" class="status-box">
+    <div id="status-box" class="status-box waiting">
       <div class="spinner"></div>
-      <span id="status-text">Jailbreaking...</span>
+      <span id="status-text">Press R2 to start jailbreak</span>
     </div>
 
     <div id="cache-box" class="panel cache-box">
@@ -197,6 +197,52 @@
       consoleEl.textContent += (consoleEl.textContent ? '\n' : '') + line;
       consoleEl.scrollTop = consoleEl.scrollHeight;
     }
+
+    // Start jailbreak once R2 (button index 7 on DualSense) is pressed
+    let jailbreakStarted = false;
+    function startJailbreak(sourceLabel) {
+      if (jailbreakStarted) return;
+      jailbreakStarted = true;
+
+      statusBox.classList.remove('waiting');
+      statusText.textContent = 'Jailbreaking...';
+      appendLog(`[+] ${sourceLabel} detected -> starting jailbreak...`);
+
+      const script = document.createElement('script');
+      script.src = 'src/main.js';
+      script.onerror = () => appendLog('[ERR] Failed to load src/main.js');
+      document.body.appendChild(script);
+    }
+
+    function pollR2() {
+      if (jailbreakStarted) return;
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (let i = 0; i < pads.length; i++) {
+        const pad = pads[i];
+        if (!pad || !pad.buttons) continue;
+        const r2 = pad.buttons[7];
+        if (r2 && (r2.pressed || r2.value > 0.5)) {
+          startJailbreak('Controller R2');
+          return;
+        }
+      }
+      requestAnimationFrame(pollR2);
+    }
+
+    window.addEventListener('gamepadconnected', (e) => {
+      if (!jailbreakStarted) {
+        appendLog(`[*] Controller connected (${e.gamepad.id}). Press R2 to proceed.`);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!jailbreakStarted && (e.key === 'r' || e.key === 'R' || e.key === 'Enter')) {
+        startJailbreak(`Key (${e.key})`);
+      }
+    });
+
+    appendLog('[*] Waiting for R2 trigger press...');
+    requestAnimationFrame(pollR2);
 
     window.addEventListener('error', (ev) => {
       if (ev.error instanceof Event) return;
@@ -252,6 +298,7 @@
 
       if ((lower.includes('===end===') || lower.includes('already jailbroken')) && !fatal) {
         isJailbrokenDone = true;
+        statusBox.classList.remove('waiting');
         statusText.textContent = 'Already jailbroken';
         statusBox.classList.add('done');
       }
