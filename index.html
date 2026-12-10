@@ -169,8 +169,8 @@
 
     <div id="cache-box" class="panel cache-box">
       <div class="cache-header">
-        <span id="cache-status">Checking offline cache...</span>
-        <span id="cache-count">0 / 0</span>
+        <span id="cache-status">Checking cache...</span>
+        <span id="cache-count">Waiting</span>
       </div>
       <div class="progress-track">
         <div id="cache-bar" class="progress-fill"></div>
@@ -313,40 +313,19 @@
       }
     }).observe(consoleEl, { childList: true, subtree: true, characterData: true });
 
-    (function initCacheProgress() {
-      const ac = window.applicationCache;
-      if (!ac) {
-        cacheStatus.textContent = 'AppCache unsupported';
-        cacheCount.textContent = 'N/A';
-        writeSavedCache(null);
-        appendLog('[!] window.applicationCache is unsupported in this browser.');
-        return;
+    // AppCache handling adapted from your newer snippet into the older UI & diagnostics
+    (() => {
+      const cache = window.applicationCache;
+
+      function setBarFraction(fraction) {
+        const clamped = Math.max(0, Math.min(1, Number(fraction) || 0));
+        cacheBar.style.width = `${Math.round(clamped * 100)}%`;
       }
 
-      let totalFiles = 0;
-      let cachedFiles = 0;
-      let manifestEntries = [];
-      let manifestSig = '';
-      let completedEvent = false;
-      let retryCount = 0;
-      let checkTimer = null;
-      const MAX_RETRIES = 2;
-
-      const clearTimer = () => {
-        clearTimeout(checkTimer);
-        checkTimer = null;
-      };
-
-      function parseEntries(txt) {
-        return txt
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(
-            (l) =>
-              l &&
-              !l.startsWith('#') &&
-              !['CACHE MANIFEST', 'CACHE:', 'NETWORK:', 'FALLBACK:', '*'].includes(l)
-          );
+      function showState(text, state) {
+        cacheStatus.textContent = text;
+        cacheBox.classList.toggle('cached', state === 'success');
+        cacheBox.classList.toggle('failed', state === 'error');
       }
 
       async function diagnoseCacheError() {
@@ -365,12 +344,16 @@
             appendLog('[WHY] cache.manifest does not start with "CACHE MANIFEST".');
             return;
           }
-          const entries = parseEntries(txt);
-          const start = Math.max(0, cachedFiles - 1);
-          const candidates = entries.slice(start, start + 4);
-          if (!candidates.length && entries.length) candidates.push(entries[entries.length - 1]);
-
-          for (const item of candidates) {
+          const entries = txt
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(
+              (l) =>
+                l &&
+                !l.startsWith('#') &&
+                !['CACHE MANIFEST', 'CACHE:', 'NETWORK:', 'FALLBACK:', '*'].includes(l)
+            );
+          for (const item of entries.slice(-5)) {
             try {
               const probe = await fetch(item, { cache: 'no-store' });
               if (!probe.ok) appendLog(`[WHY] File failed: "${item}" -> HTTP ${probe.status}`);
@@ -383,179 +366,78 @@
         }
       }
 
-      function setProgress(label, state = 'progress') {
-        const done = state === 'complete';
-        if (done && totalFiles > 0) cachedFiles = totalFiles;
-        if (!done && totalFiles > 0) cachedFiles = Math.max(0, Math.min(cachedFiles, totalFiles));
-
-        const pct = done
-          ? 100
-          : totalFiles > 0
-            ? Math.min(99, Math.round((cachedFiles / totalFiles) * 100))
-            : 0;
-
-        cacheStatus.textContent = label;
-        cacheCount.textContent =
-          totalFiles > 0
-            ? `${cachedFiles} / ${totalFiles} (${pct}%)`
-            : done
-              ? 'Ready (100%)'
-              : cachedFiles > 0
-                ? `${cachedFiles} cached`
-                : 'Checking...';
-        cacheBar.style.width = `${pct}%`;
-        cacheBox.classList.toggle('cached', done);
-        cacheBox.classList.toggle('failed', state === 'failed');
-      }
-
-      function markReady(label) {
-        clearTimer();
-        if (ac.status === ac.IDLE || ac.status === ac.UPDATEREADY || completedEvent) {
-          writeSavedCache({
-            downloaded: true,
-            manifestHash: manifestSig,
-            fileCount: totalFiles,
-            ts: Date.now(),
-          });
-          setProgress(`${label} (Downloaded & Verified)`, 'complete');
-          return true;
-        }
-        return false;
-      }
-
-      function armCheckTimer() {
-        clearTimer();
-        checkTimer = setTimeout(() => {
-          if (ac.status === ac.CHECKING) {
-            const saved = readSavedCache();
-            setProgress(
-              saved && saved.downloaded
-                ? 'Manifest check slow; using saved cache'
-                : 'Manifest check taking longer than expected...',
-              saved && saved.downloaded ? 'complete' : 'progress'
-            );
-            appendLog('[!] Still CHECKING after 8s: verify cache.manifest exists & serves text/cache-manifest.');
-          }
-        }, 8000);
-      }
-
-      function sync() {
-        const saved = readSavedCache();
-        if (saved?.downloaded && manifestSig && saved.manifestHash && saved.manifestHash !== manifestSig) {
-          writeSavedCache(null);
-        }
-        const current = readSavedCache();
-        if (!totalFiles && current?.fileCount > 0) totalFiles = current.fileCount;
-
-        if (ac.status === ac.UNCACHED) {
-          clearTimer();
-          setProgress(
-            current?.downloaded ? 'Previously cached (checking...)' : 'Uncached (not downloaded)'
-          );
-        } else if (ac.status === ac.IDLE) {
-          markReady('Offline cache ready');
-        } else if (ac.status === ac.CHECKING) {
-          armCheckTimer();
-          setProgress('Checking manifest...');
-        } else if (ac.status === ac.DOWNLOADING) {
-          clearTimer();
-          setProgress('Downloading files to cache...');
-        } else if (ac.status === ac.UPDATEREADY) {
-          markReady('Update ready (reload for new build)');
-        } else if (ac.status === ac.OBSOLETE) {
-          clearTimer();
-          writeSavedCache(null);
-          setProgress('Cache obsolete', 'failed');
-          appendLog('[WHY] AppCache entered OBSOLETE (manifest returned 404/410).');
-        }
-      }
-
-      sync();
-
-      fetch('cache.manifest', { cache: 'no-store' })
-        .then((r) => {
-          if (!r.ok) {
-            if (r.status && navigator.onLine) appendLog(`[!] cache.manifest HTTP ${r.status}.`);
-            return '';
-          }
-          return r.text();
-        })
-        .then((txt) => {
-          if (!txt) return;
-          manifestSig = txt.slice(0, 120);
-          manifestEntries = parseEntries(txt);
-          if (manifestEntries.length) totalFiles = Math.max(totalFiles, manifestEntries.length);
-          sync();
-        })
-        .catch(() => {});
-
-      ac.addEventListener('checking', () => {
-        cachedFiles = 0;
-        completedEvent = false;
-        armCheckTimer();
-        setProgress('Checking manifest...');
-      });
-
-      ac.addEventListener('downloading', () => {
-        cachedFiles = 0;
-        completedEvent = false;
-        clearTimer();
+      if (!cache) {
+        showState('Offline cache is not supported', 'error');
         writeSavedCache(null);
-        setProgress('Downloading files to cache...');
+        appendLog('[!] Offline cache is not supported.');
+        return;
+      }
+
+      cache.addEventListener('checking', () => {
+        showState('Checking cache...', 'checking');
       });
 
-      ac.addEventListener('progress', (e) => {
-        clearTimer();
-        if (e.total > 0) totalFiles = Math.max(totalFiles, e.total);
-        cachedFiles = e.loaded >= 0 && e.total > 0 ? Math.min(totalFiles, e.loaded) : cachedFiles + 1;
-        setProgress('Caching files...');
-      });
-
-      ac.addEventListener('cached', () => {
-        retryCount = 0;
-        completedEvent = true;
-        markReady('Offline cache complete');
-        appendLog('[+] AppCache download complete.');
-      });
-
-      ac.addEventListener('updateready', () => {
-        retryCount = 0;
-        completedEvent = true;
-        try { ac.swapCache(); } catch (_) {}
-        markReady('Cache updated & ready');
-        appendLog('[+] AppCache updated and swapped.');
-      });
-
-      ac.addEventListener('noupdate', () => {
-        retryCount = 0;
-        completedEvent = true;
-        markReady('Offline cache ready');
-      });
-
-      ac.addEventListener('error', async () => {
-        clearTimer();
-        if (markReady('Offline cache ready (check skipped)')) return;
-
-        const saved = readSavedCache();
-        if (!navigator.onLine && saved?.downloaded) {
-          if (!totalFiles && saved.fileCount > 0) totalFiles = saved.fileCount;
-          setProgress('Offline mode: using saved cache', 'complete');
-          return;
-        }
-
-        if (navigator.onLine && retryCount < MAX_RETRIES && ac.status !== ac.OBSOLETE && ac.status !== ac.UNCACHED) {
-          retryCount += 1;
-          setProgress(`Cache error, retrying (${retryCount}/${MAX_RETRIES})...`);
-          appendLog(`[!] AppCache error (status=${ac.status}) -> retry ${retryCount}/${MAX_RETRIES}`);
-          setTimeout(() => { try { ac.update(); } catch (_) {} }, 1200);
-          return;
-        }
-
+      cache.addEventListener('downloading', () => {
+        cacheCount.textContent = '0 / ? resources';
+        setBarFraction(0);
         writeSavedCache(null);
-        setProgress('Cache download FAILED (see console)', 'failed');
-        appendLog(`[!] AppCache error (status=${ac.status}, online=${navigator.onLine}, at=${cachedFiles}/${totalFiles})`);
+        showState('Downloading cache...', 'downloading');
+      });
+
+      cache.addEventListener('progress', (event) => {
+        const total = event.total || 0;
+        cacheCount.textContent = `${event.loaded} / ${total || '?'} resources`;
+        if (total) setBarFraction(event.loaded / total);
+        showState('Downloading cache...', 'downloading');
+      });
+
+      cache.addEventListener('cached', () => {
+        setBarFraction(1);
+        showState('Cache downloaded successfully', 'success');
+        if (cacheCount.textContent === 'Waiting') cacheCount.textContent = 'Ready';
+        writeSavedCache({ downloaded: true, ts: Date.now() });
+        appendLog('[+] Cache downloaded successfully.');
+      });
+
+      cache.addEventListener('noupdate', () => {
+        setBarFraction(1);
+        cacheCount.textContent = 'Up to date';
+        showState('Cache is ready', 'success');
+        writeSavedCache({ downloaded: true, ts: Date.now() });
+      });
+
+      cache.addEventListener('updateready', () => {
+        try { cache.swapCache(); } catch (_) {}
+        setBarFraction(1);
+        showState('Cache update downloaded successfully', 'success');
+        writeSavedCache({ downloaded: true, ts: Date.now() });
+        appendLog('[+] Cache update downloaded successfully.');
+      });
+
+      cache.addEventListener('error', async () => {
+        showState('Cache download failed', 'error');
+        appendLog(`[!] Cache download failed (status=${cache.status}, online=${navigator.onLine})`);
         await diagnoseCacheError();
       });
+
+      cache.addEventListener('obsolete', () => {
+        writeSavedCache(null);
+        showState('Cache manifest is unavailable', 'error');
+        appendLog('[WHY] Cache manifest is unavailable (OBSOLETE).');
+      });
+
+      if (cache.status === cache.IDLE) {
+        setBarFraction(1);
+        cacheCount.textContent = 'Ready';
+        showState('Cache is ready', 'success');
+      } else if (cache.status === cache.UPDATEREADY) {
+        setBarFraction(1);
+        showState('Cache update downloaded successfully', 'success');
+      } else if (cache.status === cache.OBSOLETE) {
+        showState('Cache manifest is unavailable', 'error');
+      } else if (cache.status === cache.DOWNLOADING) {
+        showState('Downloading cache...', 'downloading');
+      }
     })();
   </script>
 </body>
