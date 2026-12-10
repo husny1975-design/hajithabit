@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html manifest="cache.manifest">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -98,10 +98,59 @@
         }
       }
 
+      /* Cache progress bar */
+      .cache-box {
+        width: min(520px, 90vw);
+        margin-top: 16px;
+        padding: 10px 14px;
+        background: rgba(8, 13, 24, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        border-radius: 12px;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+        text-align: left;
+      }
+
+      .cache-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #94a3b8;
+        margin-bottom: 7px;
+      }
+
+      #cache-count {
+        font-family: Consolas, 'Courier New', monospace;
+        color: #7dd3fc;
+        white-space: nowrap;
+      }
+
+      .progress-track {
+        width: 100%;
+        height: 8px;
+        background: rgba(30, 41, 59, 0.95);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        width: 0%;
+        height: 100%;
+        background: linear-gradient(90deg, #38bdf8 0%, #4ade80 100%);
+        border-radius: 999px;
+        transition: width 0.25s ease;
+      }
+
+      .cache-box.cached .progress-fill {
+        background: #4ade80;
+      }
+
       /* Visible console log box */
       .log-box {
         width: min(520px, 90vw);
-        margin-top: 20px;
+        margin-top: 16px;
         background: rgba(8, 13, 24, 0.9);
         border: 1px solid rgba(56, 189, 248, 0.35);
         border-radius: 12px;
@@ -146,6 +195,16 @@
         <span id="status-text">Jailbreaking...</span>
       </div>
 
+      <div id="cache-box" class="cache-box">
+        <div class="cache-header">
+          <span id="cache-status">Checking offline cache...</span>
+          <span id="cache-count">0 / 0</span>
+        </div>
+        <div class="progress-track">
+          <div id="cache-bar" class="progress-fill"></div>
+        </div>
+      </div>
+
       <div class="log-box">
         <div class="log-header">Console Log</div>
         <pre id="console"></pre>
@@ -156,6 +215,11 @@
       const consoleEl = document.getElementById('console');
       const statusBox = document.getElementById('status-box');
       const statusText = document.getElementById('status-text');
+
+      const cacheBox = document.getElementById('cache-box');
+      const cacheStatus = document.getElementById('cache-status');
+      const cacheCount = document.getElementById('cache-count');
+      const cacheBar = document.getElementById('cache-bar');
 
       // Watch console text for completion keywords from main.js and auto-scroll
       const observer = new MutationObserver(() => {
@@ -181,6 +245,128 @@
         subtree: true,
         characterData: true,
       });
+
+      // Track AppCache (cache.manifest) progress
+      (function initCacheProgress() {
+        const appCache = window.applicationCache;
+        if (!appCache) {
+          cacheStatus.textContent = 'AppCache unsupported';
+          return;
+        }
+
+        let totalFiles = 0;
+        let cachedFiles = 0;
+
+        // Read total entries from cache.manifest so count is accurate even on PS5 WebKit
+        fetch('cache.manifest', { cache: 'no-store' })
+          .then((res) => (res.ok ? res.text() : ''))
+          .then((text) => {
+            if (!text) return;
+            const lines = text
+              .split(/\r?\n/)
+              .map((l) => l.trim())
+              .filter(
+                (l) =>
+                  l &&
+                  !l.startsWith('#') &&
+                  l !== 'CACHE MANIFEST' &&
+                  l !== 'CACHE:' &&
+                  l !== 'NETWORK:' &&
+                  l !== 'FALLBACK:' &&
+                  l !== '*'
+              );
+            totalFiles = lines.length;
+            updateUI(cacheStatus.textContent);
+          })
+          .catch(() => {});
+
+        function updateUI(label, forceDone = false) {
+          if (forceDone && totalFiles > 0) {
+            cachedFiles = totalFiles;
+          }
+          const pct =
+            forceDone
+              ? 100
+              : totalFiles > 0
+                ? Math.min(100, Math.round((cachedFiles / totalFiles) * 100))
+                : 0;
+
+          cacheStatus.textContent = label;
+          cacheCount.textContent =
+            totalFiles > 0 ? `${cachedFiles} / ${totalFiles} (${pct}%)` : `${cachedFiles} cached`;
+          cacheBar.style.width = `${pct}%`;
+
+          if (forceDone) {
+            cacheBox.classList.add('cached');
+          }
+        }
+
+        function syncInitialStatus() {
+          switch (appCache.status) {
+            case appCache.UNCACHED:
+              updateUI('Uncached');
+              break;
+            case appCache.IDLE:
+              updateUI('Offline cache ready', true);
+              break;
+            case appCache.CHECKING:
+              updateUI('Checking manifest...');
+              break;
+            case appCache.DOWNLOADING:
+              updateUI('Caching files...');
+              break;
+            case appCache.UPDATEREADY:
+              updateUI('Update ready (reload for new build)', true);
+              break;
+            case appCache.OBSOLETE:
+              updateUI('Cache obsolete');
+              break;
+          }
+        }
+
+        appCache.addEventListener('checking', () => {
+          cachedFiles = 0;
+          cacheBox.classList.remove('cached');
+          updateUI('Checking manifest...');
+        });
+
+        appCache.addEventListener('downloading', () => {
+          cachedFiles = 0;
+          cacheBox.classList.remove('cached');
+          updateUI('Downloading files to cache...');
+        });
+
+        appCache.addEventListener('progress', () => {
+          cachedFiles += 1;
+          updateUI('Caching files...');
+        });
+
+        appCache.addEventListener('cached', () => {
+          updateUI('Offline cache complete', true);
+        });
+
+        appCache.addEventListener('updateready', () => {
+          try {
+            appCache.swapCache();
+          } catch (_) {}
+          updateUI('Cache updated & ready', true);
+        });
+
+        appCache.addEventListener('noupdate', () => {
+          updateUI('Offline cache ready', true);
+        });
+
+        appCache.addEventListener('error', () => {
+          // If offline and already cached, status may still be IDLE
+          if (appCache.status === appCache.IDLE) {
+            updateUI('Offline cache ready', true);
+          } else {
+            updateUI('Cache check skipped / offline');
+          }
+        });
+
+        syncInitialStatus();
+      })();
     </script>
   </body>
 </html>
