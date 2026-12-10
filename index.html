@@ -434,6 +434,330 @@
           appendLog(`[!] AppCache error (status=${ac.status}, online=${navigator.onLine})`);
         });
       })();
+   <script>
+      const consoleEl = document.getElementById('console');
+      const statusBox = document.getElementById('status-box');
+      const statusText = document.getElementById('status-text');
+      const cacheBox = document.getElementById('cache-box');
+      const cacheStatus = document.getElementById('cache-status');
+      const cacheCount = document.getElementById('cache-count');
+      const cacheBar = document.getElementById('cache-bar');
+      const CACHE_READY_KEY = 'hajithabit_ps5_cache_downloaded_v1';
+
+      function appendLog(line) {
+        if (!consoleEl) return;
+        consoleEl.textContent += (consoleEl.textContent ? '\n' : '') + line;
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+      }
+
+      // Surface actual JS errors, promise rejections, and console.error in #console
+      window.addEventListener('error', (ev) => {
+        if (ev.error instanceof Event) return; // handled by resource/AppCache logic
+        const loc = ev.filename ? `${ev.filename}:${ev.lineno}:${ev.colno}` : 'inline';
+        const detail = ev.error?.stack || ev.message || 'Unknown error';
+        appendLog(`[ERR] ${ev.message || 'Error'} @ ${loc}`);
+        if (ev.error?.stack) appendLog(ev.error.stack.split('\n').slice(0, 3).join(' | '));
+      });
+
+      window.addEventListener('unhandledrejection', (ev) => {
+        const reason = ev.reason instanceof Error ? `${ev.reason.message} (${ev.reason.stack?.split('\n')[1]?.trim() || ''})` : String(ev.reason);
+        appendLog(`[PROMISE ERR] ${reason}`);
+      });
+
+      const origConsoleError = console.error.bind(console);
+      console.error = (...args) => {
+        origConsoleError(...args);
+        appendLog(`[CONSOLE.ERR] ${args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`);
+      };
+
+      function readSavedCache() {
+        try {
+          return JSON.parse(localStorage.getItem(CACHE_READY_KEY) || 'null');
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function writeSavedCache(data) {
+        try {
+          if (data) localStorage.setItem(CACHE_READY_KEY, JSON.stringify(data));
+          else localStorage.removeItem(CACHE_READY_KEY);
+        } catch (_) {}
+      }
+
+      window.isCacheDownloaded = function isCacheDownloaded() {
+        const ac = window.applicationCache;
+        const ready = ac && (ac.status === ac.IDLE || ac.status === ac.UPDATEREADY);
+        const saved = readSavedCache();
+        return Boolean(ready || (saved && saved.downloaded));
+      };
+
+      let isJailbrokenDone = false;
+      new MutationObserver(() => {
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+        if (isJailbrokenDone) return;
+
+        const raw = consoleEl.textContent || '';
+        const lower = raw.toLowerCase();
+        const lines = raw.trim().split(/\r?\n/);
+        const last = (lines[lines.length - 1] || '').toLowerCase();
+        const fatal =
+          last.includes('syscallerror') || last.includes('unable to ') || last.includes('failed:');
+
+        if ((lower.includes('===end===') || lower.includes('already jailbroken')) && !fatal) {
+          isJailbrokenDone = true;
+          statusText.textContent = 'Already jailbroken';
+          statusBox.classList.add('done');
+        }
+      }).observe(consoleEl, { childList: true, subtree: true, characterData: true });
+
+      (function initCacheProgress() {
+        const ac = window.applicationCache;
+        if (!ac) {
+          cacheStatus.textContent = 'AppCache unsupported';
+          cacheCount.textContent = 'N/A';
+          writeSavedCache(null);
+          appendLog('[!] window.applicationCache is not available in this browser.');
+          return;
+        }
+
+        let totalFiles = 0;
+        let cachedFiles = 0;
+        let manifestEntries = [];
+        let manifestSig = '';
+        let completedEvent = false;
+        let retryCount = 0;
+        let checkTimer = null;
+        const MAX_RETRIES = 2;
+
+        const clearTimer = () => {
+          clearTimeout(checkTimer);
+          checkTimer = null;
+        };
+
+        function parseEntries(txt) {
+          return txt
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(
+              (l) =>
+                l &&
+                !l.startsWith('#') &&
+                !['CACHE MANIFEST', 'CACHE:', 'NETWORK:', 'FALLBACK:', '*'].includes(l)
+            );
+        }
+
+        async function diagnoseCacheError() {
+          if (!navigator.onLine) {
+            appendLog('[WHY] Browser reports offline (navigator.onLine = false).');
+            return;
+          }
+          try {
+            const res = await fetch('cache.manifest', { cache: 'no-store' });
+            const mime = res.headers.get('content-type') || 'none';
+            appendLog(`[WHY] cache.manifest -> HTTP ${res.status}, Content-Type: ${mime}`);
+            if (!res.ok) return;
+
+            const txt = await res.text();
+            if (!txt.trim().startsWith('CACHE MANIFEST')) {
+              appendLog('[WHY] cache.manifest does not start with "CACHE MANIFEST".');
+              return;
+            }
+            const entries = parseEntries(txt);
+            // Check files around cachedFiles (especially the last/next file) for 404/500
+            const start = Math.max(0, cachedFiles - 1);
+            const candidates = entries.slice(start, start + 4);
+            if (!candidates.length && entries.length) candidates.push(entries[entries.length - 1]);
+
+            for (const item of candidates) {
+              try {
+                const probe = await fetch(item, { cache: 'no-store' });
+                if (!probe.ok) {
+                  appendLog(`[WHY] File failed: "${item}" -> HTTP ${probe.status}`);
+                }
+              } catch (e) {
+                appendLog(`[WHY] File fetch threw on "${item}": ${e.message}`);
+              }
+            }
+          } catch (e) {
+            appendLog(`[WHY] Could not fetch cache.manifest: ${e.message}`);
+          }
+        }
+
+        function setProgress(label, state = 'progress') {
+          const done = state === 'complete';
+          if (done && totalFiles > 0) cachedFiles = totalFiles;
+          if (!done && totalFiles > 0) cachedFiles = Math.max(0, Math.min(cachedFiles, totalFiles));
+
+          const pct = done
+            ? 100
+            : totalFiles > 0
+              ? Math.min(99, Math.round((cachedFiles / totalFiles) * 100))
+              : 0;
+
+          cacheStatus.textContent = label;
+          cacheCount.textContent =
+            totalFiles > 0
+              ? `${cachedFiles} / ${totalFiles} (${pct}%)`
+              : done
+                ? 'Ready (100%)'
+                : cachedFiles > 0
+                  ? `${cachedFiles} cached`
+                  : 'Checking...';
+          cacheBar.style.width = `${pct}%`;
+          cacheBox.classList.toggle('cached', done);
+          cacheBox.classList.toggle('failed', state === 'failed');
+        }
+
+        function markReady(label) {
+          clearTimer();
+          if (ac.status === ac.IDLE || ac.status === ac.UPDATEREADY || completedEvent) {
+            writeSavedCache({
+              downloaded: true,
+              manifestHash: manifestSig,
+              fileCount: totalFiles,
+              ts: Date.now(),
+            });
+            setProgress(`${label} (Downloaded & Verified)`, 'complete');
+            return true;
+          }
+          return false;
+        }
+
+        function armCheckTimer() {
+          clearTimer();
+          checkTimer = setTimeout(() => {
+            if (ac.status === ac.CHECKING) {
+              const saved = readSavedCache();
+              setProgress(
+                saved && saved.downloaded
+                  ? 'Manifest check slow; using saved cache'
+                  : 'Manifest check taking longer than expected...',
+                saved && saved.downloaded ? 'complete' : 'progress'
+              );
+              appendLog('[!] Still CHECKING after 8s: verify cache.manifest exists & serves text/cache-manifest.');
+            }
+          }, 8000);
+        }
+
+        function sync() {
+          const saved = readSavedCache();
+          if (saved?.downloaded && manifestSig && saved.manifestHash && saved.manifestHash !== manifestSig) {
+            writeSavedCache(null);
+          }
+          const current = readSavedCache();
+          if (!totalFiles && current?.fileCount > 0) totalFiles = current.fileCount;
+
+          if (ac.status === ac.UNCACHED) {
+            clearTimer();
+            setProgress(
+              current?.downloaded ? 'Previously cached (checking...)' : 'Uncached (not downloaded)'
+            );
+          } else if (ac.status === ac.IDLE) {
+            markReady('Offline cache ready');
+          } else if (ac.status === ac.CHECKING) {
+            armCheckTimer();
+            setProgress('Checking manifest...');
+          } else if (ac.status === ac.DOWNLOADING) {
+            clearTimer();
+            setProgress('Downloading files to cache...');
+          } else if (ac.status === ac.UPDATEREADY) {
+            markReady('Update ready (reload for new build)');
+          } else if (ac.status === ac.OBSOLETE) {
+            clearTimer();
+            writeSavedCache(null);
+            setProgress('Cache obsolete', 'failed');
+            appendLog('[WHY] AppCache entered OBSOLETE (manifest returned 404/410).');
+          }
+        }
+
+        sync();
+
+        fetch('cache.manifest', { cache: 'no-store' })
+          .then((r) => {
+            if (!r.ok) {
+              if (navigator.onLine) appendLog(`[!] cache.manifest HTTP ${r.status}.`);
+              return '';
+            }
+            return r.text();
+          })
+          .then((txt) => {
+            if (!txt) return;
+            manifestSig = txt.slice(0, 120);
+            manifestEntries = parseEntries(txt);
+            if (manifestEntries.length) totalFiles = Math.max(totalFiles, manifestEntries.length);
+            sync();
+          })
+          .catch(() => {});
+
+        ac.addEventListener('checking', () => {
+          cachedFiles = 0;
+          completedEvent = false;
+          armCheckTimer();
+          setProgress('Checking manifest...');
+        });
+
+        ac.addEventListener('downloading', () => {
+          cachedFiles = 0;
+          completedEvent = false;
+          clearTimer();
+          writeSavedCache(null);
+          setProgress('Downloading files to cache...');
+        });
+
+        ac.addEventListener('progress', (e) => {
+          clearTimer();
+          if (e.total > 0) totalFiles = Math.max(totalFiles, e.total);
+          cachedFiles = e.loaded >= 0 && e.total > 0 ? Math.min(totalFiles, e.loaded) : cachedFiles + 1;
+          setProgress('Caching files...');
+        });
+
+        ac.addEventListener('cached', () => {
+          retryCount = 0;
+          completedEvent = true;
+          markReady('Offline cache complete');
+          appendLog('[+] AppCache download complete.');
+        });
+
+        ac.addEventListener('updateready', () => {
+          retryCount = 0;
+          completedEvent = true;
+          try { ac.swapCache(); } catch (_) {}
+          markReady('Cache updated & ready');
+          appendLog('[+] AppCache updated and swapped.');
+        });
+
+        ac.addEventListener('noupdate', () => {
+          retryCount = 0;
+          completedEvent = true;
+          markReady('Offline cache ready');
+        });
+
+        ac.addEventListener('error', async () => {
+          clearTimer();
+          if (markReady('Offline cache ready (check skipped)')) return;
+
+          const saved = readSavedCache();
+          if (!navigator.onLine && saved?.downloaded) {
+            if (!totalFiles && saved.fileCount > 0) totalFiles = saved.fileCount;
+            setProgress('Offline mode: using saved cache', 'complete');
+            return;
+          }
+
+          if (navigator.onLine && retryCount < MAX_RETRIES && ac.status !== ac.OBSOLETE && ac.status !== ac.UNCACHED) {
+            retryCount += 1;
+            setProgress(`Cache error, retrying (${retryCount}/${MAX_RETRIES})...`);
+            appendLog(`[!] AppCache error (status=${ac.status}) -> retry ${retryCount}/${MAX_RETRIES}`);
+            setTimeout(() => { try { ac.update(); } catch (_) {} }, 1200);
+            return;
+          }
+
+          writeSavedCache(null);
+          setProgress('Cache download FAILED (see console)', 'failed');
+          appendLog(`[!] AppCache error (status=${ac.status}, online=${navigator.onLine}, at=${cachedFiles}/${totalFiles})`);
+          await diagnoseCacheError();
+        });
+      })();
     </script>
   </body>
 </html>
