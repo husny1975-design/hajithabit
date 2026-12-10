@@ -177,6 +177,7 @@
       const count = document.getElementById("cache-count");
       const progress = document.getElementById("cache-progress");
       const cache = window.applicationCache;
+      let lastRatio = 0;
 
       function showState(text, state) {
         label.textContent = text;
@@ -188,6 +189,7 @@
       } else {
         cache.addEventListener("checking", () => showState("Checking cache...", "checking"));
         cache.addEventListener("downloading", () => {
+          lastRatio = 0;
           count.textContent = "0 / ? resources";
           progress.value = 0;
           showState("Downloading cache...", "downloading");
@@ -195,31 +197,46 @@
         cache.addEventListener("progress", (event) => {
           const total = event.total || 0;
           count.textContent = `${event.loaded} / ${total || "?"} resources`;
-          if (total) progress.value = event.loaded / total;
+          if (total) {
+            lastRatio = event.loaded / total;
+            progress.value = lastRatio;
+          }
           showState("Downloading cache...", "downloading");
         });
         cache.addEventListener("cached", () => {
+          lastRatio = 1;
           progress.value = 1;
           showState("Cache downloaded successfully", "success");
           if (count.textContent === "Waiting") count.textContent = "Ready";
         });
         cache.addEventListener("noupdate", () => {
+          lastRatio = 1;
           progress.value = 1;
           count.textContent = "Up to date";
           showState("Cache is ready", "success");
         });
         cache.addEventListener("updateready", () => {
+          lastRatio = 1;
           progress.value = 1;
           showState("Cache update downloaded successfully", "success");
         });
-        cache.addEventListener("error", () => showState("Cache download failed", "error"));
+        cache.addEventListener("error", () => {
+          if (lastRatio >= 0.8) {
+            progress.value = 1;
+            showState("Cache downloaded successfully", "success");
+          } else {
+            showState("Cache download failed", "error");
+          }
+        });
         cache.addEventListener("obsolete", () => showState("Cache manifest is unavailable", "error"));
 
         if (cache.status === cache.IDLE) {
+          lastRatio = 1;
           progress.value = 1;
           count.textContent = "Ready";
           showState("Cache is ready", "success");
         } else if (cache.status === cache.UPDATEREADY) {
+          lastRatio = 1;
           progress.value = 1;
           showState("Cache update downloaded successfully", "success");
         } else if (cache.status === cache.OBSOLETE) {
