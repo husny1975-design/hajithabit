@@ -1,5 +1,5 @@
 CACHE MANIFEST
-#v3.1
+#v3.2
 
 CACHE:
 index.html
@@ -13,12 +13,6 @@ src/ps5/shadowmountplus.elf
 src/ps5/pldmgr_v0.6.6.elf
 src/ps5/web-file-mgr.elf
 src/ps5/relapse.js
-src/kernel.js
-src/lapse.js
-src/main.js
-src/worker.js
-src/misc.js
-src/thread.js
 
 NETWORK:
 *
