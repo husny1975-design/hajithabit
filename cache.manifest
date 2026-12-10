@@ -3,7 +3,7 @@ CACHE MANIFEST
 #v4
 CACHE:
 
-/index.html
+index.html
 photo2.jpg
 src/kernel.js
 src/misc.js
