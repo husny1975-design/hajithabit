@@ -78,43 +78,31 @@ function patch_proc(p, kp) {
 }
 
 async function post_jailbreak() {
+  const kexp_u8 = await load_file('src/ps5/kexp.bin');
+  const elfldr_u8 = await load_file('src/ps5/elfldr.elf');
 
-const kexp_u8 = await load_file('src/ps5/kexp.bin');
+  const kexp_addr = kexp_u8.buffer.data();
+  const kexp_page_size = kexp_u8.length.alignUp(PAGE_SIZE);
 
-const elfldr_u8 = await load_file('src/ps5/elfldr.elf');
+  logger.debug(`kexp_addr: ${kexp_addr}`);
+  logger.debug(`kexp_page_size: ${kexp_page_size.hex()}`);
 
-const kexp_addr = kexp_u8.buffer.data();
+  const elfldr_addr = elfldr_u8.buffer.data();
+  const elfldr_size = elfldr_u8.length;
 
-const kexp_page_size = kexp_u8.length.alignUp(PAGE_SIZE);
+  logger.debug(`elfldr_addr: ${elfldr_addr}`);
+  logger.debug(`elfldr_size: ${elfldr_size.hex()}`);
 
-logger.debug(`kexp_addr: ${kexp_addr}`);
+  const exec_fd = fn.jitshm_create.invoke(0, kexp_page_size, 7);
+  logger.debug(`exec_fd: ${exec_fd}`);
 
-logger.debug(`kexp_page_size: ${kexp_page_size.hex()}`);
+  const map_addr = fn.mmap.invoke(0, kexp_page_size, 7, 0, exec_fd, 0);
+  logger.debug(`map_addr: ${map_addr}`);
 
-const elfldr_addr = elfldr_u8.buffer.data();
+  if (map_addr.eq(-1)) {
+    throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(false)}`);
+  }
 
-const elfldr_size = elfldr_u8.length;
-
-logger.debug(`elfldr_addr: ${elfldr_addr}`);
-
-logger.debug(`elfldr_size: ${elfldr_size.hex()}`);
-
-
-const exec_fd = fn.jitshm_create.invoke(0, kexp_page_size, 7);
-
-logger.debug(`exec_fd: ${exec_fd}`);
-
-
-const map_addr = fn.mmap.invoke(0, kexp_page_size, 7, 0, exec_fd, 0);
-
-logger.debug(`map_addr: ${map_addr}`);
-
-
-if (map_addr.eq(-1)) {
-
-throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(false)}`);
-
-}
   mem.copy(map_addr, kexp_addr, kexp_u8.length);
 
   const pthread_addr_addr = mem.alloc(8);
@@ -160,6 +148,102 @@ throw new SyscallError(`Unable to map memory with size ${kexp_page_size.hex(fals
   mem.free(pthread_addr_addr);
   mem.free(payload_args);
   mem.free(ret_addr);
+
+  await load_optional_payloads();
+}
+
+function wait_ms(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function ensure_net_syscalls() {
+  if (!fn.hasOwnProperty('socket')) {
+    fn.socket = new NativeFunction(0x61, 'number');
+  }
+  if (!fn.hasOwnProperty('connect')) {
+    fn.connect = new NativeFunction(0x62, 'number');
+  }
+  if (!fn.hasOwnProperty('write')) {
+    fn.write = new NativeFunction(0x04, 'number');
+  }
+  if (!fn.hasOwnProperty('close')) {
+    fn.close = new NativeFunction(0x06, 'number');
+  }
+}
+
+function make_sockaddr_in_127_0_0_1(port) {
+  const addr_ptr = mem.alloc(16);
+  const view = arw.view(addr_ptr);
+
+  view.setUint8(0, 16);
+  view.setUint8(1, 2);
+  view.setUint16(2, port, false);
+  view.setUint8(4, 127);
+  view.setUint8(5, 0);
+  view.setUint8(6, 0);
+  view.setUint8(7, 1);
+  view.setBigUint64(8, 0n, true);
+
+  return addr_ptr;
+}
+
+async function send_elf_to_9021(elf_u8) {
+  ensure_net_syscalls();
+
+  const fd = fn.socket.invoke(2, 1, 0);
+  if (fd < 0) {
+    throw new SyscallError(`socket() failed: ${fd}`);
+  }
+
+  const sockaddr_ptr = make_sockaddr_in_127_0_0_1(9021);
+
+  try {
+    const conn_res = fn.connect.invoke(fd, sockaddr_ptr, 16);
+    if (conn_res < 0) {
+      throw new SyscallError(`connect() to 127.0.0.1:9021 failed: ${conn_res}`);
+    }
+
+    const buf_ptr = elf_u8.buffer.data();
+    const total_len = elf_u8.length;
+    let sent = 0;
+
+    while (sent < total_len) {
+      const chunk_ptr = buf_ptr.add(sent);
+      const remaining = total_len - sent;
+      const written = fn.write.invoke(fd, chunk_ptr, remaining);
+
+      if (written <= 0) {
+        throw new SyscallError(`write() failed at offset ${sent}: ${written}`);
+      }
+      sent += written;
+    }
+
+    logger.info(`Sent ELF (${sent} bytes) to 127.0.0.1:9021`);
+  } finally {
+    mem.free(sockaddr_ptr);
+    fn.close.invoke(fd);
+  }
+}
+
+async function load_optional_payloads() {
+  logger.info('Loading optional payloads to elfldr (9021)...');
+
+  const payloads = [
+    { path: 'src/ps5/kstuff.elf', delay: 1500 },
+    { path: 'src/ps5/shadowmountplus.elf', delay: 800 },
+    { path: 'src/ps5/pldmgr.elf', delay: 800 },
+    { path: 'src/ps5/web-file-mgr.elf', delay: 0 },
+  ];
+
+  for (const item of payloads) {
+    const u8 = await load_file(item.path);
+    await send_elf_to_9021(u8);
+    if (item.delay > 0) {
+      await wait_ms(item.delay);
+    }
+  }
+
+  logger.info('Optional payloads finished.');
 }
 
 const impl_map = {
