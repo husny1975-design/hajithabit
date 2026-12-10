@@ -235,7 +235,7 @@ async function load_optional_payloads() {
   const payloads = [
     { path: 'src/ps5/kstuff.elf', delay: 1500 },
     { path: 'src/ps5/shadowmountplus.elf', delay: 800 },
-    { path: 'src/ps5/pldmgr.elf', delay: 800 },
+    { path: 'src/ps5/pldmgr_v0.6.6.elf', delay: 800 },
     { path: 'src/ps5/web-file-mgr.elf', delay: 0 },
   ];
 
