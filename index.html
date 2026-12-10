@@ -311,3 +311,276 @@
 
       // Track AppCache (cache.manifest) with retry + diagnostic logging
       (function initCacheProgress() {
+        const appCache = window.applicationCache;
+        if (!appCache) {
+          cacheStatus.textContent = 'AppCache unsupported';
+          cacheCount.textContent = 'N/A';
+          setCacheSavedFlag(false);
+          return;
+        }
+
+        let totalFiles = 0;
+        let cachedFiles = 0;
+        let manifestSignature = '';
+        let downloadCompletedEventFired = false;
+        let retryCount = 0;
+        let checkingTimer = null;
+        const MAX_RETRIES = 2;
+        const CHECK_TIMEOUT_MS = 8000;
+
+        function clearCheckingTimer() {
+          if (checkingTimer) {
+            clearTimeout(checkingTimer);
+            checkingTimer = null;
+          }
+        }
+
+        function armCheckingTimer() {
+          clearCheckingTimer();
+          checkingTimer = setTimeout(() => {
+            if (appCache.status === appCache.CHECKING) {
+              const saved = readCacheSavedFlag();
+              if (saved && saved.downloaded) {
+                updateUI('Manifest check slow; using saved cache', 'complete');
+              } else {
+                updateUI('Manifest check taking longer than expected...', 'progress');
+              }
+              appendLog('[!] AppCache still in CHECKING state; verify cache.manifest & MIME type.');
+            }
+          }, CHECK_TIMEOUT_MS);
+        }
+
+        function parseManifestEntries(text) {
+          return text
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(
+              (l) =>
+                l &&
+                !l.startsWith('#') &&
+                l !== 'CACHE MANIFEST' &&
+                l !== 'CACHE:' &&
+                l !== 'NETWORK:' &&
+                l !== 'FALLBACK:' &&
+                l !== '*'
+            );
+        }
+
+        function updateUI(label, state = 'progress') {
+          const isComplete = state === 'complete';
+          const isFailed = state === 'failed';
+
+          if (isComplete) {
+            if (totalFiles > 0) {
+              cachedFiles = totalFiles;
+            }
+            cacheStatus.textContent = label;
+            cacheCount.textContent =
+              totalFiles > 0 ? `${cachedFiles} / ${totalFiles} (100%)` : 'Ready (100%)';
+            cacheBar.style.width = '100%';
+          } else {
+            if (totalFiles > 0) {
+              cachedFiles = Math.max(0, Math.min(cachedFiles, totalFiles));
+            }
+            const pct =
+              totalFiles > 0 ? Math.min(99, Math.round((cachedFiles / totalFiles) * 100)) : 0;
+
+            cacheStatus.textContent = label;
+            cacheCount.textContent =
+              totalFiles > 0
+                ? `${cachedFiles} / ${totalFiles} (${pct}%)`
+                : cachedFiles > 0
+                  ? `${cachedFiles} cached`
+                  : 'Checking...';
+            cacheBar.style.width = `${pct}%`;
+          }
+
+          cacheBox.classList.toggle('cached', isComplete);
+          cacheBox.classList.toggle('failed', isFailed);
+        }
+
+        function verifyCacheDownloaded(reasonLabel) {
+          clearCheckingTimer();
+          const isReadyStatus =
+            appCache.status === appCache.IDLE || appCache.status === appCache.UPDATEREADY;
+
+          if (isReadyStatus || downloadCompletedEventFired) {
+            setCacheSavedFlag(true, manifestSignature, totalFiles);
+            updateUI(`${reasonLabel} (Downloaded & Verified)`, 'complete');
+            return true;
+          }
+          return false;
+        }
+
+        function syncStatus() {
+          const saved = readCacheSavedFlag();
+
+          if (
+            saved &&
+            saved.downloaded &&
+            manifestSignature &&
+            saved.manifestHash &&
+            saved.manifestHash !== manifestSignature
+          ) {
+            setCacheSavedFlag(false);
+          }
+
+          const freshSaved = readCacheSavedFlag();
+          if (!totalFiles && freshSaved && freshSaved.fileCount > 0) {
+            totalFiles = freshSaved.fileCount;
+          }
+
+          switch (appCache.status) {
+            case appCache.UNCACHED:
+              clearCheckingTimer();
+              updateUI(
+                freshSaved && freshSaved.downloaded
+                  ? 'Previously cached (checking...)'
+                  : 'Uncached (not downloaded)',
+                'progress'
+              );
+              break;
+            case appCache.IDLE:
+              verifyCacheDownloaded('Offline cache ready');
+              break;
+            case appCache.CHECKING:
+              armCheckingTimer();
+              updateUI('Checking manifest...', 'progress');
+              break;
+            case appCache.DOWNLOADING:
+              clearCheckingTimer();
+              updateUI('Downloading files to cache...', 'progress');
+              break;
+            case appCache.UPDATEREADY:
+              verifyCacheDownloaded('Update ready (reload for new build)');
+              break;
+            case appCache.OBSOLETE:
+              clearCheckingTimer();
+              setCacheSavedFlag(false);
+              updateUI('Cache obsolete', 'failed');
+              break;
+          }
+        }
+
+        syncStatus();
+
+        // Try reading cache.manifest (works from cache when offline, or network when online)
+        fetch('cache.manifest', { cache: 'no-store' })
+          .then((res) => {
+            if (!res.ok) {
+              if (navigator.onLine) {
+                appendLog(`[!] cache.manifest HTTP ${res.status} when fetching manifest.`);
+              }
+              return '';
+            }
+            return res.text();
+          })
+          .then((text) => {
+            if (!text) return;
+            manifestSignature = text.slice(0, 120);
+            const entries = parseManifestEntries(text);
+            if (entries.length > 0) {
+              totalFiles = Math.max(totalFiles, entries.length);
+            }
+            syncStatus();
+          })
+          .catch(() => {
+            // Suppress offline/transient fetch errors; AppCache events report cache state
+          });
+
+        appCache.addEventListener('checking', () => {
+          cachedFiles = 0;
+          downloadCompletedEventFired = false;
+          armCheckingTimer();
+          updateUI('Checking manifest...', 'progress');
+        });
+
+        appCache.addEventListener('downloading', () => {
+          cachedFiles = 0;
+          downloadCompletedEventFired = false;
+          clearCheckingTimer();
+          setCacheSavedFlag(false);
+          updateUI('Downloading files to cache...', 'progress');
+        });
+
+        appCache.addEventListener('progress', (e) => {
+          clearCheckingTimer();
+          if (typeof e.total === 'number' && e.total > 0) {
+            totalFiles = Math.max(totalFiles, e.total);
+          }
+          if (typeof e.loaded === 'number' && typeof e.total === 'number' && e.total > 0) {
+            cachedFiles = Math.min(totalFiles, e.loaded);
+          } else {
+            cachedFiles += 1;
+          }
+          updateUI('Caching files...', 'progress');
+        });
+
+        appCache.addEventListener('cached', () => {
+          retryCount = 0;
+          downloadCompletedEventFired = true;
+          verifyCacheDownloaded('Offline cache complete');
+          appendLog('[+] AppCache download complete: offline cache verified.');
+        });
+
+        appCache.addEventListener('updateready', () => {
+          retryCount = 0;
+          downloadCompletedEventFired = true;
+          try {
+            appCache.swapCache();
+          } catch (_) {}
+          verifyCacheDownloaded('Cache updated & ready');
+          appendLog('[+] AppCache updated and swapped into active cache.');
+        });
+
+        appCache.addEventListener('noupdate', () => {
+          retryCount = 0;
+          downloadCompletedEventFired = true;
+          verifyCacheDownloaded('Offline cache ready');
+        });
+
+        appCache.addEventListener('error', () => {
+          clearCheckingTimer();
+          if (verifyCacheDownloaded('Offline cache ready (check skipped)')) {
+            return;
+          }
+
+          const saved = readCacheSavedFlag();
+          if (!navigator.onLine && saved && saved.downloaded) {
+            if (!totalFiles && saved.fileCount > 0) {
+              totalFiles = saved.fileCount;
+            }
+            updateUI('Offline mode: using saved cache', 'complete');
+            return;
+          }
+
+          const canRetry =
+            navigator.onLine &&
+            retryCount < MAX_RETRIES &&
+            appCache.status !== appCache.OBSOLETE &&
+            appCache.status !== appCache.UNCACHED;
+
+          if (canRetry) {
+            retryCount += 1;
+            updateUI(`Cache error, retrying (${retryCount}/${MAX_RETRIES})...`, 'progress');
+            appendLog(
+              `[!] AppCache error (status=${appCache.status}, online=${navigator.onLine}) -> retry ${retryCount}/${MAX_RETRIES}`
+            );
+            setTimeout(() => {
+              try {
+                appCache.update();
+              } catch (_) {}
+            }, 1200);
+            return;
+          }
+
+          setCacheSavedFlag(false);
+          updateUI('Cache download FAILED (check manifest/404)', 'failed');
+          appendLog(
+            `[!] AppCache error (status=${appCache.status}, online=${navigator.onLine})`
+          );
+        });
+      })();
+    </script>
+  </body>
+</html>
