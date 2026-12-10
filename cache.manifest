@@ -6,6 +6,10 @@ index.html
 photo2.jpg
 src/main.js
 src/userland.js
+src/misc.js
+src/thread.js
+src/worker.js
+src/kernel.js
 src/ps5/impl.js
 src/ps5/relapse.js
 src/ps5/kexp.bin
