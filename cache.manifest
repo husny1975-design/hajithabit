@@ -1,6 +1,6 @@
 CACHE MANIFEST
 
-#v4
+#v4.5
 CACHE:
 
 index.html
@@ -16,5 +16,9 @@ src/ps5/kexp.bin
 src/ps5/pldmgr_v0.6.6.elf
 src/ps5/web-file-mgr.elf
 src/ps5/kstuff.elf
+src/ps5/relapse.js
+src/ps5/shadowmountplus.elf
+src/main.js
+src/lapse.js
 NETWORK:
 *
