@@ -2,6 +2,7 @@ CACHE MANIFEST
 #v3.5
 
 CACHE:
+cache.manifest
 index.html
 photo2.jpg
 src/main.js
