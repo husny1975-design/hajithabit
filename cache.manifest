@@ -1,7 +1,20 @@
 CACHE MANIFEST
-#v3.6
+#v4
 
 CACHE:
+index.html
+photo2.jpg
+src/kernel.js
+src/misc.js
+src/worker.js
+src/userland.js
+src/thread.js
 src/ps5/impl.js
+src/ps5/elfldr.elf
+src/ps5/kexp.bin
+src/ps5/pldmgr_v0.6.6.elf
+src/ps5/web-file-mgr.elf
+src/ps5/kstuff.elf
+
 NETWORK:
 *
