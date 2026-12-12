@@ -195,6 +195,11 @@
     const CACHE_NAME = 'hajithabit_ps5_real_cache_v1';
     const CACHE_READY_KEY = 'hajithabit_ps5_cache_downloaded_v1';
     const SUCCESS_THRESHOLD = 0.8;
+    const STEP_DELAY_MS = 500;
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
 
     function appendLog(line) {
       if (!consoleEl) return;
@@ -219,7 +224,7 @@
       appendLog(`[CONSOLE.ERR] ${args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`);
     };
 
-    // Load a script from Cache Storage when offline if available, otherwise normal network
+    // Load a script with a 500ms settle delay after loading
     async function loadScriptSmart(url, onDone) {
       try {
         if (!navigator.onLine && 'caches' in window) {
@@ -231,34 +236,42 @@
             s.textContent = code;
             document.body.appendChild(s);
             appendLog(`[+] Loaded ${url} from real offline cache.`);
+            await sleep(STEP_DELAY_MS);
             if (onDone) onDone(true);
             return;
           }
         }
       } catch (_) {}
 
-      const script = document.createElement('script');
-      script.src = url;
-      script.onload = () => {
-        appendLog(`[+] ${url} loaded.`);
-        if (onDone) onDone(true);
-      };
-      script.onerror = () => {
-        appendLog(`[ERR] Failed to load ${url}`);
-        if (onDone) onDone(false);
-      };
-      document.body.appendChild(script);
+      await new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.onload = async () => {
+          appendLog(`[+] ${url} loaded; waiting ${STEP_DELAY_MS}ms before next step...`);
+          await sleep(STEP_DELAY_MS);
+          if (onDone) onDone(true);
+          resolve();
+        };
+        script.onerror = async () => {
+          appendLog(`[ERR] Failed to load ${url}`);
+          await sleep(STEP_DELAY_MS);
+          if (onDone) onDone(false);
+          resolve();
+        };
+        document.body.appendChild(script);
+      });
     }
 
     let jailbreakStarted = false;
-    function startJailbreak(sourceLabel) {
+    async function startJailbreak(sourceLabel) {
       if (jailbreakStarted) return;
       jailbreakStarted = true;
 
       statusBox.classList.remove('waiting');
       statusText.textContent = 'Jailbreaking...';
-      appendLog(`[+] ${sourceLabel} -> starting jailbreak...`);
-      loadScriptSmart('src/main.js');
+      appendLog(`[+] ${sourceLabel} -> waiting ${STEP_DELAY_MS}ms then starting main.js...`);
+      await sleep(STEP_DELAY_MS);
+      await loadScriptSmart('src/main.js');
     }
 
     statusBox.addEventListener('click', () => startJailbreak('Status pill click'));
@@ -338,7 +351,7 @@
       }
     }).observe(consoleEl, { childList: true, subtree: true, characterData: true });
 
-    // Real file-by-file saving into Cache Storage (keeps 80%+ saved files even if a file fails)
+    // Real file-by-file saving into Cache Storage with a 500ms gap between each file
     (async function saveFilesForReal() {
       function setUI(label, savedCount, totalCount, pct, state = 'progress') {
         cacheStatus.textContent = label;
@@ -355,6 +368,7 @@
         return;
       }
 
+      await sleep(STEP_DELAY_MS);
       setUI('Checking manifest...', 0, 0, 0, 'progress');
 
       let files = [];
@@ -387,6 +401,7 @@
         files.unshift('./');
       }
 
+      await sleep(STEP_DELAY_MS);
       const cache = await caches.open(CACHE_NAME);
       let checked = 0;
       let saved = 0;
@@ -405,6 +420,7 @@
         checked += 1;
         const pct = Math.round((checked / files.length) * 100);
         setUI('Saving files to cache...', saved, files.length, pct, 'progress');
+        await sleep(STEP_DELAY_MS);
       }
 
       const ratio = files.length ? saved / files.length : 0;
