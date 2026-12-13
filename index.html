@@ -196,6 +196,10 @@
     const CACHE_READY_KEY = 'hajithabit_ps5_cache_downloaded_v1';
     const SUCCESS_THRESHOLD = 0.8;
     const STEP_DELAY_MS = 500;
+    const FETCH_TIMEOUT_MS = 8000;
+
+    let jailbreakStarted = false;
+    let cachePausedForJailbreak = false;
 
     function sleep(ms) {
       return new Promise((resolve) => setTimeout(resolve, ms));
@@ -205,6 +209,20 @@
       if (!consoleEl) return;
       consoleEl.textContent += (consoleEl.textContent ? '\n' : '') + line;
       consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    async function fetchWithTimeout(url, opts = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+      const hasAbort = typeof AbortController !== 'undefined';
+      const controller = hasAbort ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        return await fetch(url, {
+          ...opts,
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
     window.addEventListener('error', (ev) => {
@@ -224,7 +242,6 @@
       appendLog(`[CONSOLE.ERR] ${args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`);
     };
 
-    // Load a script with a 500ms settle delay after loading
     async function loadScriptSmart(url, onDone) {
       try {
         if (!navigator.onLine && 'caches' in window) {
@@ -262,14 +279,14 @@
       });
     }
 
-    let jailbreakStarted = false;
     async function startJailbreak(sourceLabel) {
       if (jailbreakStarted) return;
       jailbreakStarted = true;
+      cachePausedForJailbreak = true;
 
       statusBox.classList.remove('waiting');
       statusText.textContent = 'Jailbreaking...';
-      appendLog(`[+] ${sourceLabel} -> waiting ${STEP_DELAY_MS}ms then starting main.js...`);
+      appendLog(`[+] ${sourceLabel} -> pausing cache fetches & waiting ${STEP_DELAY_MS}ms...`);
       await sleep(STEP_DELAY_MS);
       await loadScriptSmart('src/main.js');
     }
@@ -351,7 +368,6 @@
       }
     }).observe(consoleEl, { childList: true, subtree: true, characterData: true });
 
-    // Real file-by-file saving into Cache Storage with a 500ms gap between each file
     (async function saveFilesForReal() {
       function setUI(label, savedCount, totalCount, pct, state = 'progress') {
         cacheStatus.textContent = label;
@@ -369,11 +385,16 @@
       }
 
       await sleep(STEP_DELAY_MS);
+      if (cachePausedForJailbreak) {
+        setUI('Paused for jailbreak', 0, 0, 0, 'progress');
+        return;
+      }
+
       setUI('Checking manifest...', 0, 0, 0, 'progress');
 
       let files = [];
       try {
-        const res = await fetch('./cache.manifest', { cache: 'no-store' });
+        const res = await fetchWithTimeout('./cache.manifest', { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const text = await res.text();
         files = text
@@ -402,21 +423,51 @@
       }
 
       await sleep(STEP_DELAY_MS);
-      const cache = await caches.open(CACHE_NAME);
+      if (cachePausedForJailbreak) {
+        setUI('Paused for jailbreak', 0, files.length, 0, 'progress');
+        return;
+      }
+
+      let cache;
+      try {
+        cache = await caches.open(CACHE_NAME);
+      } catch (err) {
+        setUI('Cache open failed', 0, files.length, 0, 'failed');
+        appendLog(`[!] Could not open cache: ${err.message}`);
+        return;
+      }
+
       let checked = 0;
       let saved = 0;
 
       setUI('Saving files to cache...', 0, files.length, 0, 'progress');
 
       for (const file of files) {
+        if (cachePausedForJailbreak) {
+          appendLog('[*] Cache save paused because jailbreak started.');
+          setUI(`Paused (${saved} saved)`, saved, files.length, Math.round((checked / files.length) * 100), 'progress');
+          return;
+        }
+
         try {
-          const fileRes = await fetch(file, { cache: 'no-store' });
+          const fileRes = await fetchWithTimeout(file, { cache: 'no-store' });
           if (!fileRes.ok) throw new Error(`HTTP ${fileRes.status}`);
           await cache.put(file, fileRes);
           saved += 1;
         } catch (err) {
-          appendLog(`[!] Skipped "${file}": ${err.message}`);
+          try {
+            const fallbackMatch = await cache.match(file);
+            if (fallbackMatch) {
+              saved += 1;
+              appendLog(`[~] Kept cached copy of "${file}" (${err.message})`);
+            } else {
+              appendLog(`[!] Skipped "${file}": ${err.message}`);
+            }
+          } catch (_) {
+            appendLog(`[!] Skipped "${file}": ${err.message}`);
+          }
         }
+
         checked += 1;
         const pct = Math.round((checked / files.length) * 100);
         setUI('Saving files to cache...', saved, files.length, pct, 'progress');
