@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" manifest="cache.manifest">
+<html lang="ar" manifest="cache.manifest">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>wobkot - Haji Thabit</title>
+  <title>wobkot - حجي ثابت</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
 
@@ -29,10 +29,10 @@
     }
 
     .hero-title {
-      font-size: clamp(2.2rem, 5vw, 4rem);
+      direction: rtl;
+      font-size: clamp(2.3rem, 5vw, 4.1rem);
       font-weight: 800;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
+      letter-spacing: 0.02em;
       margin: 0 0 22px;
       background: linear-gradient(135deg, #00f2fe 0%, #4facfe 50%, #a855f7 100%);
       -webkit-background-clip: text;
@@ -51,6 +51,7 @@
     }
 
     .status-box {
+      direction: rtl;
       display: inline-flex;
       align-items: center;
       gap: 10px;
@@ -61,7 +62,6 @@
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
       font-size: 1.15rem;
       font-weight: 600;
-      letter-spacing: 0.04em;
       color: #7dd3fc;
       transition: all 0.3s ease;
       cursor: pointer;
@@ -159,12 +159,12 @@
 </head>
 <body>
   <div class="hero-overlay">
-    <h1 class="hero-title">Haji Thabit</h1>
-    <img src="photo2.jpg" alt="Haji Thabit" class="hero-image" />
+    <h1 class="hero-title">حجي ثابت</h1>
+    <img src="photo2.jpg" alt="حجي ثابت" class="hero-image" />
 
     <div id="status-box" class="status-box waiting">
       <div class="spinner"></div>
-      <span id="status-text">Press R2 to start jailbreak</span>
+      <span id="status-text">اضغط هنا ليبدأ التهكير</span>
     </div>
 
     <div id="cache-box" class="panel cache-box">
@@ -200,6 +200,7 @@
 
     let jailbreakStarted = false;
     let cachePausedForJailbreak = false;
+    let isJailbrokenDone = false;
 
     function sleep(ms) {
       return new Promise((resolve) => setTimeout(resolve, ms));
@@ -209,6 +210,26 @@
       if (!consoleEl) return;
       consoleEl.textContent += (consoleEl.textContent ? '\n' : '') + line;
       consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    function printCompletionSloganOnce() {
+      if (!consoleEl) return;
+      const current = consoleEl.textContent || '';
+      if (!current.includes('المصداقية اساس النجاح')) {
+        consoleEl.textContent += (current ? '\n' : '') + 'المصداقية اساس النجاح';
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+      }
+    }
+
+    function computeManifestSignature(text) {
+      let hash = 5381;
+      for (let i = 0; i < text.length; i++) {
+        hash = ((hash << 5) + hash) + text.charCodeAt(i);
+        hash = hash >>> 0;
+      }
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const versionComment = lines.find((l) => l.startsWith('#')) || '';
+      return `${lines.length}:${hash.toString(16)}:${versionComment}`;
     }
 
     async function fetchWithTimeout(url, opts = {}, timeoutMs = FETCH_TIMEOUT_MS) {
@@ -285,7 +306,7 @@
       cachePausedForJailbreak = true;
 
       statusBox.classList.remove('waiting');
-      statusText.textContent = 'Jailbreaking...';
+      statusText.textContent = 'جاري التهكير...';
       appendLog(`[+] ${sourceLabel} -> pausing cache fetches & waiting ${STEP_DELAY_MS}ms...`);
       await sleep(STEP_DELAY_MS);
       await loadScriptSmart('src/main.js');
@@ -325,7 +346,7 @@
       requestAnimationFrame(pollR2);
     }
 
-    appendLog('[*] Waiting for R2 (or click status pill).');
+    appendLog('[*] اضغط هنا ليبدأ التهكير أو اضغط R2.');
     if (navigator.getGamepads) requestAnimationFrame(pollR2);
 
     function readSavedCache() {
@@ -348,7 +369,6 @@
       return Boolean(saved && saved.downloaded);
     };
 
-    let isJailbrokenDone = false;
     new MutationObserver(() => {
       consoleEl.scrollTop = consoleEl.scrollHeight;
       if (isJailbrokenDone) return;
@@ -363,8 +383,9 @@
       if ((lower.includes('===end===') || lower.includes('already jailbroken')) && !fatal) {
         isJailbrokenDone = true;
         statusBox.classList.remove('waiting');
-        statusText.textContent = 'Already jailbroken';
+        statusText.textContent = 'تم التهكير بنجاح';
         statusBox.classList.add('done');
+        printCompletionSloganOnce();
       }
     }).observe(consoleEl, { childList: true, subtree: true, characterData: true });
 
@@ -384,20 +405,32 @@
         return;
       }
 
+      const previousSaved = readSavedCache();
+      if (previousSaved && previousSaved.downloaded && previousSaved.totalCount > 0) {
+        setUI(
+          'Cache ready (verifying version...)',
+          previousSaved.savedCount || previousSaved.totalCount,
+          previousSaved.totalCount,
+          100,
+          'complete'
+        );
+      } else {
+        setUI('Checking manifest...', 0, 0, 0, 'progress');
+      }
+
       await sleep(STEP_DELAY_MS);
       if (cachePausedForJailbreak) {
-        setUI('Paused for jailbreak', 0, 0, 0, 'progress');
+        setUI('Paused for jailbreak', previousSaved?.savedCount || 0, previousSaved?.totalCount || 0, previousSaved?.downloaded ? 100 : 0, previousSaved?.downloaded ? 'complete' : 'progress');
         return;
       }
 
-      setUI('Checking manifest...', 0, 0, 0, 'progress');
-
+      let manifestText = '';
       let files = [];
       try {
         const res = await fetchWithTimeout('./cache.manifest', { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
-        files = text
+        manifestText = await res.text();
+        files = manifestText
           .split(/\r?\n/)
           .map((l) => l.trim())
           .filter(
@@ -407,10 +440,15 @@
               !['CACHE MANIFEST', 'CACHE:', 'NETWORK:', 'FALLBACK:', '*'].includes(l)
           );
       } catch (err) {
-        const saved = readSavedCache();
-        if (!navigator.onLine && saved?.downloaded) {
-          setUI('Offline mode: using saved cache', saved.savedCount || 0, saved.totalCount || 0, 100, 'complete');
-          appendLog('[*] Offline mode: using previously saved files.');
+        if (previousSaved?.downloaded) {
+          setUI(
+            'Offline cache ready (same version)',
+            previousSaved.savedCount || 0,
+            previousSaved.totalCount || 0,
+            100,
+            'complete'
+          );
+          appendLog('[=] Using already downloaded cache version.');
           return;
         }
         setUI('Manifest check failed', 0, 0, 0, 'failed');
@@ -422,12 +460,7 @@
         files.unshift('./');
       }
 
-      await sleep(STEP_DELAY_MS);
-      if (cachePausedForJailbreak) {
-        setUI('Paused for jailbreak', 0, files.length, 0, 'progress');
-        return;
-      }
-
+      const signature = computeManifestSignature(manifestText);
       let cache;
       try {
         cache = await caches.open(CACHE_NAME);
@@ -437,10 +470,38 @@
         return;
       }
 
+      // Skip re-downloading if this exact manifest signature was already saved and verified
+      if (previousSaved && previousSaved.downloaded && previousSaved.signature === signature) {
+        let existingCount = 0;
+        for (const f of files) {
+          try {
+            if (await cache.match(f)) existingCount += 1;
+          } catch (_) {}
+        }
+
+        if (existingCount >= Math.ceil(files.length * SUCCESS_THRESHOLD)) {
+          setUI(
+            'Cache already downloaded (skipped)',
+            existingCount,
+            files.length,
+            100,
+            'complete'
+          );
+          appendLog(`[=] Cache version already downloaded (${existingCount}/${files.length}); skipped re-download.`);
+          return;
+        }
+      }
+
+      await sleep(STEP_DELAY_MS);
+      if (cachePausedForJailbreak) {
+        setUI('Paused for jailbreak', 0, files.length, 0, 'progress');
+        return;
+      }
+
       let checked = 0;
       let saved = 0;
 
-      setUI('Saving files to cache...', 0, files.length, 0, 'progress');
+      setUI('New version detected: caching files...', 0, files.length, 0, 'progress');
 
       for (const file of files) {
         if (cachePausedForJailbreak) {
@@ -470,7 +531,7 @@
 
         checked += 1;
         const pct = Math.round((checked / files.length) * 100);
-        setUI('Saving files to cache...', saved, files.length, pct, 'progress');
+        setUI('Caching files...', saved, files.length, pct, 'progress');
         await sleep(STEP_DELAY_MS);
       }
 
@@ -480,6 +541,7 @@
       if (ratio >= SUCCESS_THRESHOLD) {
         writeSavedCache({
           downloaded: true,
+          signature,
           savedCount: saved,
           totalCount: files.length,
           pct: savedPct,
